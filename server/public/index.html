@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>店铺多开 · 服务管理</title>
+    <link rel="stylesheet" href="/admin/style.css" />
+    <script src="/admin/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <strong>店铺多开 <small>服务管理</small></strong
+      ><span id="identity"></span>
+    </header>
+    <main>
+      <div id="notice" role="status"></div>
+      <section id="login">
+        <h1>管理员登录</h1>
+        <p>管理业务账号、设备授权及全部店铺报表。</p>
+        <form id="login-form">
+          <label>账号<input name="username" autocomplete="username" required /></label
+          ><label
+            >密码<input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required /></label
+          ><button>登录管理后台</button>
+        </form>
+      </section>
+      <div id="workspace" hidden>
+        <nav>
+          <button data-tab="accounts">业务账号</button><button data-tab="devices">换机审批</button
+          ><button data-tab="shops">全部店铺</button><button data-tab="reports">报表数据</button
+          ><button id="refresh">刷新</button><button id="logout" class="quiet">退出登录</button>
+        </nav>
+        <section id="accounts">
+          <h1>业务账号</h1>
+          <p>首次登录自动绑定电脑。重置密码会使现有登录失效，设备绑定保留。</p>
+          <form id="create-form" class="inline">
+            <label>账号<input name="username" required pattern="[A-Za-z0-9_.-]{2,64}" /></label
+            ><label>显示名称<input name="displayName" required maxlength="100" /></label
+            ><label
+              >初始密码<input
+                name="password"
+                type="password"
+                required
+                minlength="8"
+                maxlength="128"
+                autocomplete="new-password" /></label
+            ><button>创建账号</button>
+          </form>
+          <div id="accounts-table"></div>
+          <div id="legacy"></div>
+        </section>
+        <section id="devices" hidden>
+          <h1>更换设备申请</h1>
+          <p>批准后，旧电脑的登录和采集授权立即撤销；新电脑需要重新登录。</p>
+          <div id="devices-table"></div>
+        </section>
+        <section id="shops" hidden>
+          <h1>全部店铺</h1>
+          <p>查看各业务账号的店铺资料。店铺登录态保存在绑定电脑中。</p>
+          <div id="shops-table"></div>
+        </section>
+        <section id="reports" hidden>
+          <h1>报表数据</h1>
+          <div class="inline">
+            <label
+              >所属账号<select id="report-owner">
+                <option value="">全部账号</option>
+              </select></label
+            >
+          </div>
+          <div id="reports-table"></div>
+          <div id="preview"></div>
+        </section>
+      </div>
+    </main>
+    <dialog id="password-dialog">
+      <form id="password-form">
+        <h2>重置业务账号密码</h2>
+        <p id="password-account"></p>
+        <label
+          >新密码<input
+            name="password"
+            type="password"
+            minlength="8"
+            maxlength="128"
+            autocomplete="new-password"
+            required
+        /></label>
+        <div class="inline">
+          <button>保存新密码</button
+          ><button id="password-cancel" type="button" class="quiet">取消</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

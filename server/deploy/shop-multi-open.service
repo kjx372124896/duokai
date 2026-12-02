@@ -1,0 +1,27 @@
+[Unit]
+Description=Shop Multi Open API and Admin
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shop
+Group=shop
+WorkingDirectory=/opt/shop-multi-open/server
+Environment=NODE_ENV=production
+Environment=SHOP_SERVER_ENV_FILE=/etc/shop-multi-open.env
+Environment=SERVER_STORAGE_ROOT=/var/lib/shop-multi-open
+ExecStart=/usr/bin/node /opt/shop-multi-open/server/src/index.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=180
+StateDirectory=shop-multi-open
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/shop-multi-open
+
+[Install]
+WantedBy=multi-user.target

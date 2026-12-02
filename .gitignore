@@ -1,0 +1,17 @@
+node_modules
+dist
+out
+.DS_Store
+.eslintcache
+*.log*
+.env
+.env.*
+!.env.example
+data/reports/
+.local-postgres/
+verification/
+server/node_modules/
+server/data/
+server/.env
+server/.env.*
+!server/.env.example
