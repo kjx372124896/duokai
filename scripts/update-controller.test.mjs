@@ -61,6 +61,7 @@ function setup(plans, options = {}) {
   return { controller, updaters, counts: () => ({ checks, downloads, installs }) }
 }
 test('prefers the Hong Kong server, supports custom HTTPS CDN and rejects insecure feeds', () => {
+  assert.equal(updateSources()[0].options.url, 'https://duokai.kejinxi.top/updates/')
   assert.equal(
     updateSources({ SERVER_URL: 'https://shops.example.com' })[0].options.url,
     'https://shops.example.com/updates/'

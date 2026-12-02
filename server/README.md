@@ -25,10 +25,10 @@ pnpm server:start
 1. 准备 Node.js 24、PostgreSQL、Nginx，创建服务用户 `shop`。
 2. 将本目录（`src`、`public`、`package.json`、`pnpm-lock.yaml`）上传到 `/opt/shop-multi-open/server`，在其中执行 `pnpm install --prod --frozen-lockfile`。无需上传 Electron 客户端、Chrome Profile 或本地数据库目录。
 3. 创建专用 PostgreSQL 数据库和用户，授予该数据库建表及建 Schema 权限。两个 Schema 为 `server_app` 和 `shop_reports`。
-4. 复制 `.env.example` 到 `/etc/shop-multi-open.env`，填写数据库和初始管理员密码，设置 `PUBLIC_ORIGIN=https://shops.example.com`、`SERVER_HOST=127.0.0.1`、`SERVER_PORT=8788`。配置文件设为 `root:shop`、权限 `640`。业务账号可留空，通过管理页创建。
+4. 复制 `deploy/production.env.example` 到 `/etc/shop-multi-open.env`，填写数据库和初始管理员密码。模板使用 `PUBLIC_ORIGIN=https://duokai.kejinxi.top`、`SERVER_HOST=127.0.0.1`、`SERVER_PORT=8788`。配置文件设为 `root:shop`、权限 `640`。业务账号可留空，通过管理页创建。
 5. 调整 `deploy/shop-multi-open.service` 中的 Node 路径，复制至 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 和 `systemctl enable --now shop-multi-open`。服务启动时自动执行幂等迁移。
 6. 修改 `deploy/nginx.conf` 的域名、证书路径，配置反向代理。`PUBLIC_ORIGIN` 必须与实际访问管理页的源完全一致，包含协议及非默认端口。
-7. 桌面端安装目录旁的 `.env` 填写 `SERVER_URL=https://shops.example.com`，重启客户端。远程地址要求 HTTPS；PostgreSQL 是否启用 TLS 独立配置。
+7. `0.3.1` 客户端默认连接 `https://duokai.kejinxi.top`。若需其他服务地址，在安装目录旁的 `.env` 填写 `SERVER_URL=https://实际域名` 并重启。远程地址要求受信任的 HTTPS 证书；PostgreSQL 是否启用 TLS 独立配置。
 
 日志：`journalctl -u shop-multi-open -f`。健康检查：`GET /health` 会实际检查 PostgreSQL 连接。API 仅监听本机时通过 Nginx 对外提供服务。运行一个服务进程；并发上传在 PostgreSQL 中按店铺、类型、日期加锁，账号同时只允许一个采集批次。
 

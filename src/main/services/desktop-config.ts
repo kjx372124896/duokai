@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'dotenv'
+import { DEFAULT_SERVER_URL } from '../../shared/client-config.mjs'
 
 export function readDesktopConfig(): Record<string, string> {
   const file = path.join(
@@ -19,6 +20,7 @@ export function readDesktopConfig(): Record<string, string> {
     /* First launch has no persisted public addresses. */
   }
   const resolved = {
+    SERVER_URL: DEFAULT_SERVER_URL,
     ...saved,
     ...config,
     ...Object.fromEntries(

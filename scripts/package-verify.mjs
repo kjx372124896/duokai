@@ -29,6 +29,8 @@ const port = portServer.address().port
 await new Promise((resolve) => portServer.close(resolve))
 const childEnv = { ...process.env, SHOP_MULTI_OPEN_DATA_ROOT: dataRoot }
 delete childEnv.ELECTRON_RUN_AS_NODE
+delete childEnv.SERVER_URL
+delete childEnv.UPDATE_URL
 const child = spawn(
   path.resolve('dist/win-unpacked/shop-multi-open.exe'),
   ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=' + port],
@@ -103,6 +105,10 @@ try {
     )
   )
   assert.equal((await evaluate('window.shopApi.getAuthState()')).status, 'signedOut')
+  assert.equal(
+    (await evaluate('window.shopApi.getAuthState()')).serverUrl,
+    'https://duokai.kejinxi.top'
+  )
   assert.equal(await evaluate(`window.shopApi.listStores().then(()=>false,()=>true)`), true)
   assert.ok((await readFile(path.join(dataRoot, 'shop-multi-open.sqlite'))).length)
   const shot = await send('Page.captureScreenshot', { format: 'png' })

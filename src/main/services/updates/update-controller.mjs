@@ -1,8 +1,9 @@
 import { EventEmitter } from 'node:events'
+import { DEFAULT_SERVER_URL } from '../../../shared/client-config.mjs'
 
 export function updateSources(config = {}) {
   const value =
-    config.UPDATE_URL || new URL('/updates/', config.SERVER_URL || 'http://127.0.0.1:8788').href
+    config.UPDATE_URL || new URL('/updates/', config.SERVER_URL || DEFAULT_SERVER_URL).href
   const url = new URL(value)
   if (
     url.username ||

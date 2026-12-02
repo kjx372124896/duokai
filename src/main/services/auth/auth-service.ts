@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { hostname, platform, release } from 'node:os'
 import path from 'node:path'
 import { readDesktopConfig } from '../desktop-config'
+import { DEFAULT_SERVER_URL } from '../../../shared/client-config.mjs'
 import type { AuthState, ClientUser } from '../../../shared/auth'
 import { setAccountId } from './context'
 
@@ -42,7 +43,7 @@ function save(): void {
 function initialize(): void {
   if (state) return
   const config = readDesktopConfig()
-  const url = new URL(config.SERVER_URL || 'http://127.0.0.1:8788')
+  const url = new URL(config.SERVER_URL || DEFAULT_SERVER_URL)
   if (
     url.username ||
     url.password ||
