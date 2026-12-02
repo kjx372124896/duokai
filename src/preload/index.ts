@@ -2,6 +2,19 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { DesktopApi, StoreInput, StoreUpdateInput } from '../shared/types'
 
 const api: DesktopApi = {
+  getUpdateState: () => ipcRenderer.invoke('updates:state'),
+  checkForUpdates: () => ipcRenderer.invoke('updates:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updates:download'),
+  cancelUpdateDownload: () => ipcRenderer.invoke('updates:cancel'),
+  installUpdate: () => ipcRenderer.invoke('updates:install'),
+  onUpdateChanged: (handler) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      state: import('../shared/updates').UpdateState
+    ): void => handler(state)
+    ipcRenderer.on('updates:changed', listener)
+    return () => ipcRenderer.removeListener('updates:changed', listener)
+  },
   getAuthState: () => ipcRenderer.invoke('auth:state'),
   restoreAuth: () => ipcRenderer.invoke('auth:restore'),
   login: (username, password) => ipcRenderer.invoke('auth:login', username, password),

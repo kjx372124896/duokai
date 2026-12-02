@@ -1,6 +1,6 @@
 {
   "name": "shop-multi-open",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Windows desktop manager for isolated Chrome shop profiles",
   "main": "./out/main/index.js",
   "author": "Shop Multi Open",
@@ -13,6 +13,7 @@
     "db:local": "node ./scripts/local-postgres.mjs start",
     "db:local:stop": "node ./scripts/local-postgres.mjs stop",
     "test:report-engine": "node --test ./scripts/report-engine.test.mjs",
+    "test:updates": "node --test ./scripts/update-controller.test.mjs && pnpm --dir server test:updates",
     "test:reports": "pnpm test:report-engine && pnpm build && pnpm test:server && node ./scripts/client-verify.mjs",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
@@ -29,6 +30,7 @@
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "dotenv": "^18.0.10",
+    "electron-updater": "^6.8.11",
     "tough-cookie": "^6.1.0",
     "ws": "^8.23.1"
   },

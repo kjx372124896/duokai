@@ -66,6 +66,12 @@ export interface LaunchHistoryEntry {
 }
 
 export interface DesktopApi {
+  getUpdateState: () => Promise<import('./updates').UpdateState>
+  checkForUpdates: () => Promise<import('./updates').UpdateState>
+  downloadUpdate: () => Promise<import('./updates').UpdateState>
+  cancelUpdateDownload: () => Promise<import('./updates').UpdateState>
+  installUpdate: () => Promise<import('./updates').UpdateState>
+  onUpdateChanged: (handler: (state: import('./updates').UpdateState) => void) => () => void
   getAuthState: () => Promise<import('./auth').AuthState>
   restoreAuth: () => Promise<import('./auth').AuthState>
   login: (username: string, password: string) => Promise<import('./auth').AuthState>

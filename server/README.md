@@ -32,6 +32,16 @@ pnpm server:start
 
 日志：`journalctl -u shop-multi-open -f`。健康检查：`GET /health` 会实际检查 PostgreSQL 连接。API 仅监听本机时通过 Nginx 对外提供服务。运行一个服务进程；并发上传在 PostgreSQL 中按店铺、类型、日期加锁，账号同时只允许一个采集批次。
 
+## 香港服务器更新加速
+
+生产服务默认提供 `/updates/latest.yml` 和 `/updates/v版本/文件名`，无需业务登录。数据来源固定为 `kjx372124896/duokai` 的正式 GitHub Releases，不代理任意网址。启动后预热最新安装包，每 10 分钟尝试刷新；同一文件的并发下载合并为一次上游请求。缓存位于 `SERVER_STORAGE_ROOT/update-cache`，SHA-512 校验通过后才提供下载，支持 HEAD、Range、差分下载；保留最近三份安装包。
+
+部署时必须同步更新 `server/package.json`、`pnpm-lock.yaml` 和源码，执行 `pnpm install --prod --frozen-lockfile`，并使用新版 `deploy/nginx.conf` 的 `/updates/` 配置。Nginx 超时需覆盖首次冷缓存的拉取时间。服务端需能连接 `api.github.com`、`github.com` 及 GitHub 的 Release 文件 CDN；为缓存预留约 2 GB 空间。更新缓存可以重建，业务数据库和报表仍需备份。
+
+`GITHUB_RELEASE_TOKEN` 可选，只在服务器请求 GitHub API 时使用，不发送给客户端，也不发送到安装包下载域名。正常公共仓库可不配置。没有正式 Release 时更新接口会返回不可用，客户端回退直连并提示稍后重试；上线后先发布一个带全部更新资产的正式版本。
+
+验收：访问 `https://你的域名/updates/latest.yml`，确认版本与 Release 一致，文件地址是同域的版本化路径；再在新版客户端执行“检查更新”。CDN 可回源该接口，元数据短缓存或不缓存，版本化文件长期缓存。
+
 ## 迁移现有数据
 
 当前开发库的两家店铺、四份报表、135 行数据已经迁入 `owner`。本机原 Profile 路径保持不变；客户端首次同步仅按服务端确认的店铺 ID 接管旧本地记录。

@@ -355,6 +355,14 @@
 
 ## 开发记录
 
+### 2026-12-02：GitHub Release 在线更新
+- 客户端版本提升至 0.3.0，使用 electron-updater 6.8.11；优先走香港生产服务 `/updates/`，失败回退 GitHub，提供独立更新 IPC 和登录前可用的更新界面。
+- 下载线路切换检查版本、大小、SHA-512，禁止降级和预发布更新；不自动下载或退出时安装，采集/业务操作运行时不能安装。支持取消、进度显示、停滞取消和差分下载。
+- 服务端增加固定仓库更新缓存，校验安装包、原子发布、合并并发请求、磁盘缓存恢复、版本化地址、HEAD / Range / blockmap；提供缓存预热及故障期间的短期元数据复用。
+- 新增标签触发的 Windows Release 工作流，先创建草稿、上传完整资产、再发布，禁止覆盖正式 Release；不包含部署凭据。
+- 服务地址和更新地址自动保存在用户数据目录，防止 NSIS 更新替换安装目录后丢失配置。
+- 验证入口：`pnpm test:updates`、`pnpm test:server`、`node scripts/update-verify.mjs`（隔离环境中的真实已打包客户端下载，不执行安装程序）。
+
 ### 2026-12-02：全站费比模式报表
 - 从已登录 Ego 页面实测“场景结案 / 货品全站推广 / 全站费比模式”导出接口。创建任务：`POST https://one.alimama.com/report/createDownLoadTask.json?bizCode=onebpSite`；`rptType=site_cost_ratio`、`unifyType=real_whole_site`、`dataFlowId=10786`、`parentAdcName=report_frame_site_cost_ratio`、`activityType=customActivity`、`queryDomains=[promotion,date]`，分天、15 天累计、全部指标。
 - 轮询与取下载地址复用 `bpcommon.alimama.com/commonapi/report/async/` 下的 `findPage.json`、`getDownloadUrl.json`，这两步的 `bizCode` 仍为 `universalBP`。

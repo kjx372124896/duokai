@@ -1,0 +1,61 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Verify tag and version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Tag must match the stable package.json version' }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm server:install --frozen-lockfile
+      - run: pnpm test:updates
+      - run: pnpm test:report-engine
+      - name: Build Windows installer
+        run: pnpm build && pnpm exec electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Validate release files
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          foreach ($file in @("dist/shop-multi-open-$version-setup.exe", "dist/shop-multi-open-$version-setup.exe.blockmap", 'dist/latest.yml')) {
+            if (!(Test-Path -LiteralPath $file)) { throw "Missing release asset: $file" }
+          }
+      - name: Publish complete GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag --json isDraft | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --verify-tag --draft --title $tag --generate-notes
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot create draft release' }
+          } else {
+            $release = gh release view $tag --json isDraft | ConvertFrom-Json
+            if (!$release.isDraft) { throw 'Published releases cannot be overwritten; use a new version' }
+          }
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $assets = @("dist/shop-multi-open-$version-setup.exe", "dist/shop-multi-open-$version-setup.exe.blockmap", 'dist/latest.yml')
+          gh release upload $tag @assets --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
+          gh release edit $tag --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed' }

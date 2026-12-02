@@ -20,6 +20,9 @@ asarUnpack:
   - resources/**
 win:
   executableName: shop-multi-open
+  target:
+    - target: nsis
+      arch: [x64]
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
@@ -46,5 +49,7 @@ appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
 publish:
-  provider: generic
-  url: https://example.com/auto-updates
+  provider: github
+  owner: kjx372124896
+  repo: duokai
+  releaseType: release

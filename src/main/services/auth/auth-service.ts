@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from '
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { hostname, platform, release } from 'node:os'
 import path from 'node:path'
-import { parse } from 'dotenv'
+import { readDesktopConfig } from '../desktop-config'
 import type { AuthState, ClientUser } from '../../../shared/auth'
 import { setAccountId } from './context'
 
@@ -41,12 +41,8 @@ function save(): void {
 }
 function initialize(): void {
   if (state) return
-  const configFile = path.join(
-    app.isPackaged ? path.dirname(app.getPath('exe')) : app.getAppPath(),
-    '.env'
-  )
-  const config = existsSync(configFile) ? parse(readFileSync(configFile)) : {}
-  const url = new URL(process.env.SERVER_URL || config.SERVER_URL || 'http://127.0.0.1:8788')
+  const config = readDesktopConfig()
+  const url = new URL(config.SERVER_URL || 'http://127.0.0.1:8788')
   if (
     url.username ||
     url.password ||

@@ -2,7 +2,8 @@ import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
 import { initDatabase } from './database/database'
-import { registerIpcHandlers } from './ipc/handlers'
+import { businessOperationsActive, registerIpcHandlers } from './ipc/handlers'
+import { initializeUpdates } from './services/updates/update-service'
 import {
   collectionActive,
   initializeCollections,
@@ -73,6 +74,7 @@ app.whenReady().then(() => {
   initDatabase()
   initializeCollections()
   setAuthUnavailableHandler(stopCollection)
+  initializeUpdates(() => !collectionActive() && !businessOperationsActive())
   registerIpcHandlers()
   createWindow()
   app.on('activate', () => {

@@ -1,6 +1,7 @@
 import { app, dialog, ipcMain } from 'electron'
 import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { isInstallingUpdate } from '../services/updates/update-service'
 import {
   applyDeviceChange,
   getAuthState,
@@ -50,7 +51,11 @@ import {
 let accountRestore: Promise<import('../../shared/auth').AuthState> | undefined
 let accountTransition = false
 const businessRequests = new Set<Promise<unknown>>()
+export function businessOperationsActive(): boolean {
+  return accountTransition || businessRequests.size > 0
+}
 async function exclusive<T>(action: () => Promise<T>): Promise<T> {
+  if (isInstallingUpdate()) throw new Error('正在安装更新，请稍后重试。')
   if (accountTransition) throw new Error('账号正在切换，请稍后重试。')
   accountTransition = true
   try {
@@ -67,6 +72,7 @@ async function syncAccount(): Promise<void> {
 export function registerIpcHandlers(): void {
   const handle = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.handle(channel, (event, ...args) => {
+      if (isInstallingUpdate()) throw new Error('正在安装更新，请稍后重试。')
       if (accountTransition) throw new Error('账号正在切换，请稍后重试。')
       const operation = (async () => {
         await requireOnline()

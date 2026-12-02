@@ -32,6 +32,7 @@ export default defineConfig(
   {
     files: [
       'src/main/services/reports/**/*.mjs',
+      'src/main/services/updates/**/*.mjs',
       'scripts/*.mjs',
       'server/**/*.mjs',
       'server/public/*.js'

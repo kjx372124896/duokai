@@ -43,15 +43,30 @@ CSV 经签名请求上传，服务器解析并在 PostgreSQL 按店铺、类型�
 
 任务创建前先保存服务端检查点，重试复用已有平台任务 ID 和下载文件。创建结果不明时，先在万相台核对，再使用「核对后重建结果不明任务」。某店平台失败通常继续下一店；网络、授权失效时停止整个队列。
 
+## 客户端在线更新
+
+从 `0.3.0` 起，Windows 客户端支持 GitHub Releases 更新。启动 15 秒后检查新版本，此后每 6 小时检查一次；窗口右下角可手动检查、下载、取消及重启安装。采集中或店铺操作未结束时禁止安装，不在退出时强制安装。旧版 `0.2.0` 需要先手动安装一次 `0.3.0`。
+
+国内用户默认从 `SERVER_URL/updates/` 下载，由香港服务端缓存官方 GitHub Release 文件。服务不可用时回退 GitHub 直连；切换下载线路必须保持版本、文件大小与 SHA-512 一致。缓存支持 Range/差分下载，校验后原子发布，保留最近三份安装包；首次冷缓存可能需要等待服务器下载，后台会预热最新版本。实际速度受香港服务器带宽及跨境线路影响。
+
+有独立 CDN 时在客户端 `.env` 配置 `UPDATE_URL=https://下载域名/updates/`，CDN 回源同一香港服务。`latest.yml` 不应长期缓存，版本化 `.exe` / `.blockmap` 可长期缓存。服务器地址及更新地址会自动保存到用户数据目录，覆盖安装后继续使用，不依赖安装目录中的 `.env` 始终存在。
+
+发布时修改根目录 `package.json` 版本，提交后推送同名标签，例如 `v0.3.1`。`.github/workflows/release.yml` 会在 Windows 上测试、构建，并将 `.exe`、`.exe.blockmap`、`latest.yml` 全部上传至草稿 Release，上传完成后再公开。不要覆盖已发布版本或重用标签。服务端与客户端均不需要内置 GitHub 密钥；服务端可选配置 `GITHUB_RELEASE_TOKEN` 提高 API 限额。
+
+当前安装包未配置 Windows 代码签名，SHA-512 用于完整性校验。生产签名证书应通过 CI Secrets 配置，不放入仓库。
+
 ## 构建与验证
 
 ```powershell
 pnpm build
+pnpm test:updates
 pnpm test:reports
 pnpm build:win
 ```
 
 `test:reports` 包含服务端集成测试及真实 Electron / Chrome 验证，在独立临时数据库运行。`pnpm test:server` 单独验证后端。`pnpm test:smoke` 保留原 Chrome Profile 回归验证入口，需要先启动并登录开发客户端。
+
+`pnpm test:updates` 使用隔离的更新源验证线路回退、校验、取消、缓存与续传；打包后可运行 `node scripts/update-verify.mjs` 验证真实 Electron 检查和下载测试更新，测试不会执行安装程序。
 
 生产客户端从可执行文件旁 `.env` 读取 `SERVER_URL`；远程后端要求 HTTPS，本机 HTTP 仅用于模拟。PostgreSQL 可独立选择 `PGSSLMODE=disable`，支持没有 TLS 的数据库。
 

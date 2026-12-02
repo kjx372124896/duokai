@@ -29,6 +29,7 @@ import {
 } from './collection.mjs'
 import { audit, transaction } from './database.mjs'
 import { fail, hash, passwordHash, uuid } from './crypto.mjs'
+import { createReleaseMirror } from './update-mirror.mjs'
 
 const messages = {
   INVALID_CREDENTIALS: '账号或密码错误。',
@@ -108,7 +109,8 @@ export function createApp({
   pool,
   storageRoot,
   publicOrigin = 'http://127.0.0.1:8788',
-  legacyRoot = ''
+  legacyRoot = '',
+  updateMirror = createReleaseMirror({ storageRoot })
 }) {
   const publicDirectory = fileURLToPath(new URL('../public/', import.meta.url))
   const server = http.createServer(async (request, response) => {
@@ -122,6 +124,7 @@ export function createApp({
       const url = new URL(request.url, 'http://local.invalid')
       const route = url.pathname
       const method = request.method
+      if (await updateMirror.handle(request, response, route)) return
       if (route === '/health' && method === 'GET') {
         await pool.query('SELECT 1')
         return json(response, 200, { ok: true })

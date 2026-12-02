@@ -7,10 +7,12 @@
     "start": "node src/index.mjs",
     "dev": "node --watch src/index.mjs",
     "migrate": "node src/migrate.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:updates": "node --test test/update-mirror.test.mjs"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "yaml": "^2.9.1"
   }
 }
