@@ -28,7 +28,7 @@ async function credentials(pool, input, role, address) {
   const attempt = failures.get(key)
   if (attempt && attempt.until > Date.now() && attempt.count >= 10) fail('LOGIN_RATE_LIMIT', 429)
   const row = (
-    await pool.query('SELECT * FROM server_app.accounts WHERE username=$1 AND role=$2', [
+    await pool.query('SELECT * FROM server_app."账号" WHERE "用户名"=$1 AND "角色"=$2', [
       name,
       role
     ])
@@ -55,11 +55,11 @@ function deviceInput(input) {
 }
 async function saveDevice(db, device) {
   const existing = (
-    await db.query('SELECT public_key FROM server_app.devices WHERE id=$1', [device.id])
+    await db.query('SELECT "公钥" FROM server_app."设备" WHERE "编号"=$1', [device.id])
   ).rows[0]
   if (existing && existing.public_key !== device.publicKey) fail('DEVICE_KEY_CHANGED', 409)
   const saved = await db.query(
-    'INSERT INTO server_app.devices(id,public_key,label,platform,fingerprint) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET label=excluded.label,platform=excluded.platform,last_seen_at=now() WHERE server_app.devices.public_key=excluded.public_key RETURNING id',
+    'INSERT INTO server_app."设备"("编号","公钥","名称","平台","设备指纹") VALUES($1,$2,$3,$4,$5) ON CONFLICT("编号") DO UPDATE SET "名称"=excluded."名称","平台"=excluded."平台","最近在线时间"=now() WHERE server_app."设备"."公钥"=excluded."公钥" RETURNING "编号"',
     [device.id, device.publicKey, device.label, device.platform, device.fingerprint]
   )
   if (!saved.rowCount) fail('DEVICE_KEY_CHANGED', 409)
@@ -76,7 +76,7 @@ function challengeDevice(row) {
 async function readChallenge(db, input) {
   const row = (
     await db.query(
-      'SELECT * FROM server_app.login_challenges WHERE id=$1 AND used_at IS NULL AND expires_at>now() FOR UPDATE',
+      'SELECT * FROM server_app."登录验证" WHERE "编号"=$1 AND "使用时间" IS NULL AND "到期时间">now() FOR UPDATE',
       [uuid(input.challengeId)]
     )
   ).rows[0]
@@ -86,7 +86,7 @@ async function readChallenge(db, input) {
   )
     fail('INVALID_LOGIN_PROOF', 401)
   const account = (
-    await db.query('SELECT * FROM server_app.accounts WHERE id=$1 FOR UPDATE', [row.account_id])
+    await db.query('SELECT * FROM server_app."账号" WHERE "编号"=$1 FOR UPDATE', [row.account_id])
   ).rows[0]
   if (!account.enabled || account.revision !== row.revision) fail('LOGIN_CHALLENGE_EXPIRED', 401)
   return { challenge: row, account }
@@ -97,7 +97,7 @@ export async function adminLogin(pool, input, address) {
   const secret = token()
   const csrf = token()
   await pool.query(
-    "INSERT INTO server_app.sessions(token_hash,account_id,channel,revision,csrf_token,expires_at) VALUES($1,$2,'admin',$3,$4,now()+interval '12 hours')",
+    'INSERT INTO server_app."登录会话"("令牌摘要","账号编号","登录渠道","授权版本","请求校验令牌","到期时间") VALUES($1,$2,\'admin\',$3,$4,now()+interval \'12 hours\')',
     [hash(secret), account.id, account.revision, csrf]
   )
   return { token: secret, csrfToken: csrf, user: accountView(account) }
@@ -110,7 +110,7 @@ export async function authenticateAdmin(pool, request, mutation = false) {
     ?.slice(11)
   const row = (
     await pool.query(
-      "SELECT s.id AS session_id,s.csrf_token,a.* FROM server_app.sessions s JOIN server_app.accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.channel='admin' AND s.revoked_at IS NULL AND s.expires_at>now() AND s.revision=a.revision AND a.enabled AND a.role='admin'",
+      'SELECT s."编号" AS "会话编号",s."请求校验令牌",a.* FROM server_app."登录会话" s JOIN server_app."账号" a ON a."编号"=s."账号编号" WHERE s."令牌摘要"=$1 AND s."登录渠道"=\'admin\' AND s."撤销时间" IS NULL AND s."到期时间">now() AND s."授权版本"=a."授权版本" AND a."启用" AND a."角色"=\'admin\'',
       [hash(cookie || '')]
     )
   ).rows[0]
@@ -125,7 +125,7 @@ export async function createChallenge(pool, input, address) {
   const id = randomUUID()
   const nonce = token()
   await pool.query(
-    "INSERT INTO server_app.login_challenges(id,nonce,account_id,device_id,public_key,label,platform,fingerprint,revision,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '3 minutes')",
+    'INSERT INTO server_app."登录验证"("编号","随机校验码","账号编号","设备编号","公钥","名称","平台","设备指纹","授权版本","到期时间") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval \'3 minutes\')',
     [
       id,
       nonce,
@@ -153,19 +153,18 @@ export async function finishLogin(pool, input) {
     await saveDevice(db, challengeDevice(challenge))
     if (!account.bound_device_id) {
       account.revision++
-      await db.query('UPDATE server_app.accounts SET bound_device_id=$2,revision=$3 WHERE id=$1', [
-        account.id,
-        challenge.device_id,
-        account.revision
-      ])
+      await db.query(
+        'UPDATE server_app."账号" SET "绑定设备编号"=$2,"授权版本"=$3 WHERE "编号"=$1',
+        [account.id, challenge.device_id, account.revision]
+      )
       await audit(db, account.id, 'device.first_bound', challenge.device_id)
     }
     const secret = token()
     await db.query(
-      "INSERT INTO server_app.sessions(token_hash,account_id,device_id,channel,revision,expires_at) VALUES($1,$2,$3,'client',$4,now()+interval '7 days')",
+      'INSERT INTO server_app."登录会话"("令牌摘要","账号编号","设备编号","登录渠道","授权版本","到期时间") VALUES($1,$2,$3,\'client\',$4,now()+interval \'7 days\')',
       [hash(secret), account.id, challenge.device_id, account.revision]
     )
-    await db.query('UPDATE server_app.login_challenges SET used_at=now() WHERE id=$1', [
+    await db.query('UPDATE server_app."登录验证" SET "使用时间"=now() WHERE "编号"=$1', [
       challenge.id
     ])
     await audit(db, account.id, 'client.login', challenge.device_id)
@@ -180,7 +179,7 @@ export async function requestDeviceChange(pool, input) {
     await saveDevice(db, challengeDevice(challenge))
     const pending = (
       await db.query(
-        "SELECT id,device_id FROM server_app.device_changes WHERE account_id=$1 AND status='pending' FOR UPDATE",
+        'SELECT "编号","设备编号" FROM server_app."换机申请" WHERE "账号编号"=$1 AND "状态"=\'pending\' FOR UPDATE',
         [account.id]
       )
     ).rows[0]
@@ -188,14 +187,14 @@ export async function requestDeviceChange(pool, input) {
     const pollToken = token()
     let id = pending?.id
     if (pending)
-      await db.query('UPDATE server_app.device_changes SET poll_token_hash=$2 WHERE id=$1', [
+      await db.query('UPDATE server_app."换机申请" SET "查询令牌摘要"=$2 WHERE "编号"=$1', [
         id,
         hash(pollToken)
       ])
     else {
       id = randomUUID()
       await db.query(
-        'INSERT INTO server_app.device_changes(id,account_id,previous_device_id,device_id,public_key,label,platform,fingerprint,expected_revision,poll_token_hash,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        'INSERT INTO server_app."换机申请"("编号","账号编号","原设备编号","设备编号","公钥","名称","平台","设备指纹","申请授权版本","查询令牌摘要","申请原因") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
         [
           id,
           account.id,
@@ -211,7 +210,7 @@ export async function requestDeviceChange(pool, input) {
         ]
       )
     }
-    await db.query('UPDATE server_app.login_challenges SET used_at=now() WHERE id=$1', [
+    await db.query('UPDATE server_app."登录验证" SET "使用时间"=now() WHERE "编号"=$1', [
       challenge.id
     ])
     await audit(db, account.id, 'device.change_requested', id)
@@ -221,7 +220,7 @@ export async function requestDeviceChange(pool, input) {
 export async function deviceChangeStatus(pool, input) {
   const row = (
     await pool.query(
-      'SELECT status,review_reason FROM server_app.device_changes WHERE id=$1 AND poll_token_hash=$2',
+      'SELECT "状态","审核说明" FROM server_app."换机申请" WHERE "编号"=$1 AND "查询令牌摘要"=$2',
       [uuid(input.id), hash(text(input.pollToken, 100))]
     )
   ).rows[0]
@@ -231,16 +230,16 @@ export async function deviceChangeStatus(pool, input) {
 export async function reviewDeviceChange(pool, actor, id, approve, reason) {
   return transaction(pool, async (db) => {
     const candidate = (
-      await db.query('SELECT account_id FROM server_app.device_changes WHERE id=$1', [uuid(id)])
+      await db.query('SELECT "账号编号" FROM server_app."换机申请" WHERE "编号"=$1', [uuid(id)])
     ).rows[0]
     if (!candidate) fail('REQUEST_ALREADY_REVIEWED', 409)
     const account = (
-      await db.query('SELECT * FROM server_app.accounts WHERE id=$1 FOR UPDATE', [
+      await db.query('SELECT * FROM server_app."账号" WHERE "编号"=$1 FOR UPDATE', [
         candidate.account_id
       ])
     ).rows[0]
     const request = (
-      await db.query('SELECT * FROM server_app.device_changes WHERE id=$1 FOR UPDATE', [id])
+      await db.query('SELECT * FROM server_app."换机申请" WHERE "编号"=$1 FOR UPDATE', [id])
     ).rows[0]
     if (request.status !== 'pending') fail('REQUEST_ALREADY_REVIEWED', 409)
     if (approve) {
@@ -252,20 +251,20 @@ export async function reviewDeviceChange(pool, actor, id, approve, reason) {
         fail('STALE_DEVICE_REQUEST', 409)
       await saveDevice(db, challengeDevice(request))
       await db.query(
-        'UPDATE server_app.accounts SET bound_device_id=$2,revision=revision+1 WHERE id=$1',
+        'UPDATE server_app."账号" SET "绑定设备编号"=$2,"授权版本"="授权版本"+1 WHERE "编号"=$1',
         [account.id, request.device_id]
       )
       await db.query(
-        "UPDATE server_app.sessions SET revoked_at=now() WHERE account_id=$1 AND channel='client' AND revoked_at IS NULL",
+        'UPDATE server_app."登录会话" SET "撤销时间"=now() WHERE "账号编号"=$1 AND "登录渠道"=\'client\' AND "撤销时间" IS NULL',
         [account.id]
       )
       await db.query(
-        "UPDATE server_app.batches SET status='interrupted',lease_until=now(),payload=jsonb_set(payload,'{status}','\"interrupted\"'::jsonb) WHERE account_id=$1 AND status='running'",
+        'UPDATE server_app."采集批次" SET "状态"=\'interrupted\',"租约到期时间"=now(),"任务内容"=jsonb_set("任务内容",\'{status}\',\'"interrupted"\'::jsonb) WHERE "账号编号"=$1 AND "状态"=\'running\'',
         [account.id]
       )
     }
     await db.query(
-      'UPDATE server_app.device_changes SET status=$2,reviewed_by=$3,review_reason=$4,reviewed_at=now() WHERE id=$1',
+      'UPDATE server_app."换机申请" SET "状态"=$2,"审核人编号"=$3,"审核说明"=$4,"审核时间"=now() WHERE "编号"=$1',
       [id, approve ? 'approved' : 'rejected', actor.id, text(reason || '', 500, true)]
     )
     await audit(db, actor.id, approve ? 'device.change_approved' : 'device.change_rejected', id)
@@ -276,7 +275,7 @@ export async function reviewDeviceChange(pool, actor, id, approve, reason) {
 export async function guardClient(db, context) {
   const row = (
     await db.query(
-      "SELECT a.id FROM server_app.accounts a JOIN server_app.sessions s ON s.account_id=a.id WHERE a.id=$1 AND a.enabled AND a.role='client' AND a.bound_device_id=$2 AND a.revision=$3 AND s.id=$4 AND s.revision=a.revision AND s.revoked_at IS NULL AND s.expires_at>now() FOR SHARE OF a,s",
+      'SELECT a."编号" FROM server_app."账号" a JOIN server_app."登录会话" s ON s."账号编号"=a."编号" WHERE a."编号"=$1 AND a."启用" AND a."角色"=\'client\' AND a."绑定设备编号"=$2 AND a."授权版本"=$3 AND s."编号"=$4 AND s."授权版本"=a."授权版本" AND s."撤销时间" IS NULL AND s."到期时间">now() FOR SHARE OF a,s',
       [context.accountId, context.deviceId, context.revision, context.sessionId]
     )
   ).rows[0]
@@ -296,7 +295,7 @@ export async function authenticateClient(pool, request, route, body) {
   return transaction(pool, async (db) => {
     const session = (
       await db.query(
-        "SELECT s.id AS session_id,s.account_id,s.device_id,s.revision,d.public_key,a.username,a.display_name FROM server_app.sessions s JOIN server_app.accounts a ON a.id=s.account_id JOIN server_app.devices d ON d.id=s.device_id WHERE s.token_hash=$1 AND s.channel='client' AND s.revoked_at IS NULL AND s.expires_at>now() AND a.enabled AND a.bound_device_id=s.device_id AND a.revision=s.revision",
+        'SELECT s."编号" AS "会话编号",s."账号编号",s."设备编号",s."授权版本",d."公钥",a."用户名",a."显示名称" FROM server_app."登录会话" s JOIN server_app."账号" a ON a."编号"=s."账号编号" JOIN server_app."设备" d ON d."编号"=s."设备编号" WHERE s."令牌摘要"=$1 AND s."登录渠道"=\'client\' AND s."撤销时间" IS NULL AND s."到期时间">now() AND a."启用" AND a."绑定设备编号"=s."设备编号" AND a."授权版本"=s."授权版本"',
         [hash(bearer)]
       )
     ).rows[0]
@@ -310,7 +309,7 @@ export async function authenticateClient(pool, request, route, body) {
     )
       fail('INVALID_DEVICE_PROOF', 401)
     const inserted = await db.query(
-      "INSERT INTO server_app.request_nonces(session_id,nonce,expires_at) VALUES($1,$2,now()+interval '5 minutes') ON CONFLICT DO NOTHING RETURNING nonce",
+      'INSERT INTO server_app."请求防重放"("会话编号","随机校验码","到期时间") VALUES($1,$2,now()+interval \'5 minutes\') ON CONFLICT DO NOTHING RETURNING "随机校验码"',
       [session.session_id, nonce]
     )
     if (!inserted.rowCount) fail('REPLAYED_REQUEST', 401)
@@ -327,8 +326,8 @@ export async function authenticateClient(pool, request, route, body) {
       }
     }
     await guardClient(db, context)
-    await db.query('DELETE FROM server_app.request_nonces WHERE expires_at<now()')
-    await db.query('UPDATE server_app.devices SET last_seen_at=now() WHERE id=$1', [
+    await db.query('DELETE FROM server_app."请求防重放" WHERE "到期时间"<now()')
+    await db.query('UPDATE server_app."设备" SET "最近在线时间"=now() WHERE "编号"=$1', [
       session.device_id
     ])
     return context
@@ -340,7 +339,7 @@ export async function createAccount(pool, actor, input) {
   return transaction(pool, async (db) => {
     const row = (
       await db.query(
-        "INSERT INTO server_app.accounts(username,display_name,password_hash,role) VALUES($1,$2,$3,'client') RETURNING id,username,display_name,role",
+        'INSERT INTO server_app."账号"("用户名","显示名称","密码摘要","角色") VALUES($1,$2,$3,\'client\') RETURNING "编号","用户名","显示名称","角色"',
         [name, text(input.displayName || name, 120), password]
       )
     ).rows[0]

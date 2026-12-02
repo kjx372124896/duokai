@@ -16,13 +16,21 @@ export function buildReportSchemaDefinition(reportType, headers) {
     throw new TypeError('The first report column must be a date field.')
   }
   const schemaHash = createHash('sha256').update(JSON.stringify(normalizedHeaders)).digest('hex')
-  const columns = normalizedHeaders.map((sourceHeader, index) => ({
-    ordinal: index + 1,
-    columnKey: 'c' + String(index + 1).padStart(4, '0'),
-    sourceHeader,
-    dataType: index === 0 ? 'date' : 'text',
-    isDate: index === 0
-  }))
+  const usedKeys = new Set()
+  const columns = normalizedHeaders.map((sourceHeader, index) => {
+    const base = sourceHeader || '未命名列' + (index + 1)
+    let columnKey = base
+    let suffix = 1
+    while (usedKeys.has(columnKey)) columnKey = base + '（' + ++suffix + '）'
+    usedKeys.add(columnKey)
+    return {
+      ordinal: index + 1,
+      columnKey,
+      sourceHeader,
+      dataType: index === 0 ? 'date' : 'text',
+      isDate: index === 0
+    }
+  })
   return {
     reportType,
     schemaHash,

@@ -1,64 +1,64 @@
 CREATE SCHEMA IF NOT EXISTS server_app;
-CREATE TABLE IF NOT EXISTS server_app.devices (
-  id uuid PRIMARY KEY, public_key text NOT NULL, label text NOT NULL, platform text NOT NULL,
-  fingerprint text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS server_app."设备" (
+  "编号" uuid PRIMARY KEY, "公钥" text NOT NULL, "名称" text NOT NULL, "平台" text NOT NULL,
+  "设备指纹" text NOT NULL, "创建时间" timestamptz NOT NULL DEFAULT now(), "最近在线时间" timestamptz NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS server_app.accounts (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), username text NOT NULL UNIQUE CHECK(username=lower(username)),
-  display_name text NOT NULL, password_hash text NOT NULL, role text NOT NULL CHECK(role IN ('admin','client')),
-  enabled boolean NOT NULL DEFAULT true, bound_device_id uuid REFERENCES server_app.devices(id),
-  revision integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS server_app."账号" (
+  "编号" uuid PRIMARY KEY DEFAULT gen_random_uuid(), "用户名" text NOT NULL UNIQUE CHECK("用户名"=lower("用户名")),
+  "显示名称" text NOT NULL, "密码摘要" text NOT NULL, "角色" text NOT NULL CHECK("角色" IN ('admin','client')),
+  "启用" boolean NOT NULL DEFAULT true, "绑定设备编号" uuid REFERENCES server_app."设备"("编号"),
+  "授权版本" integer NOT NULL DEFAULT 0, "创建时间" timestamptz NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS server_app.sessions (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), token_hash text NOT NULL UNIQUE,
-  account_id uuid NOT NULL REFERENCES server_app.accounts(id), device_id uuid REFERENCES server_app.devices(id),
-  channel text NOT NULL CHECK(channel IN ('admin','client')), revision integer NOT NULL,
-  csrf_token text, expires_at timestamptz NOT NULL, revoked_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS server_app."登录会话" (
+  "编号" uuid PRIMARY KEY DEFAULT gen_random_uuid(), "令牌摘要" text NOT NULL UNIQUE,
+  "账号编号" uuid NOT NULL REFERENCES server_app."账号"("编号"), "设备编号" uuid REFERENCES server_app."设备"("编号"),
+  "登录渠道" text NOT NULL CHECK("登录渠道" IN ('admin','client')), "授权版本" integer NOT NULL,
+  "请求校验令牌" text, "到期时间" timestamptz NOT NULL, "撤销时间" timestamptz, "创建时间" timestamptz NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS server_app.login_challenges (
-  id uuid PRIMARY KEY, nonce text NOT NULL, account_id uuid NOT NULL REFERENCES server_app.accounts(id),
-  device_id uuid NOT NULL, public_key text NOT NULL, label text NOT NULL, platform text NOT NULL, fingerprint text NOT NULL,
-  revision integer NOT NULL, expires_at timestamptz NOT NULL, used_at timestamptz
+CREATE TABLE IF NOT EXISTS server_app."登录验证" (
+  "编号" uuid PRIMARY KEY, "随机校验码" text NOT NULL, "账号编号" uuid NOT NULL REFERENCES server_app."账号"("编号"),
+  "设备编号" uuid NOT NULL, "公钥" text NOT NULL, "名称" text NOT NULL, "平台" text NOT NULL, "设备指纹" text NOT NULL,
+  "授权版本" integer NOT NULL, "到期时间" timestamptz NOT NULL, "使用时间" timestamptz
 );
-CREATE TABLE IF NOT EXISTS server_app.device_changes (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES server_app.accounts(id),
-  previous_device_id uuid REFERENCES server_app.devices(id), device_id uuid NOT NULL, public_key text NOT NULL,
-  label text NOT NULL, platform text NOT NULL, fingerprint text NOT NULL, expected_revision integer NOT NULL,
-  poll_token_hash text NOT NULL, reason text NOT NULL, status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
-  reviewed_by uuid REFERENCES server_app.accounts(id), review_reason text, created_at timestamptz NOT NULL DEFAULT now(), reviewed_at timestamptz
+CREATE TABLE IF NOT EXISTS server_app."换机申请" (
+  "编号" uuid PRIMARY KEY DEFAULT gen_random_uuid(), "账号编号" uuid NOT NULL REFERENCES server_app."账号"("编号"),
+  "原设备编号" uuid REFERENCES server_app."设备"("编号"), "设备编号" uuid NOT NULL, "公钥" text NOT NULL,
+  "名称" text NOT NULL, "平台" text NOT NULL, "设备指纹" text NOT NULL, "申请授权版本" integer NOT NULL,
+  "查询令牌摘要" text NOT NULL, "申请原因" text NOT NULL, "状态" text NOT NULL DEFAULT 'pending' CHECK("状态" IN ('pending','approved','rejected')),
+  "审核人编号" uuid REFERENCES server_app."账号"("编号"), "审核说明" text, "创建时间" timestamptz NOT NULL DEFAULT now(), "审核时间" timestamptz
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_pending_device_change ON server_app.device_changes(account_id) WHERE status='pending';
-CREATE TABLE IF NOT EXISTS server_app.request_nonces (
-  session_id uuid NOT NULL REFERENCES server_app.sessions(id), nonce text NOT NULL, expires_at timestamptz NOT NULL,
-  PRIMARY KEY(session_id,nonce)
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_device_change ON server_app."换机申请"("账号编号") WHERE "状态"='pending';
+CREATE TABLE IF NOT EXISTS server_app."请求防重放" (
+  "会话编号" uuid NOT NULL REFERENCES server_app."登录会话"("编号"), "随机校验码" text NOT NULL, "到期时间" timestamptz NOT NULL,
+  PRIMARY KEY("会话编号","随机校验码")
 );
-CREATE INDEX IF NOT EXISTS nonce_expiration ON server_app.request_nonces(expires_at);
-CREATE TABLE IF NOT EXISTS server_app.shops (
-  id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES server_app.accounts(id), store_name text NOT NULL,
-  platform text NOT NULL DEFAULT 'qianniu', shop_identifier text, start_url text NOT NULL,
-  remark text NOT NULL DEFAULT '', archived boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+CREATE INDEX IF NOT EXISTS nonce_expiration ON server_app."请求防重放"("到期时间");
+CREATE TABLE IF NOT EXISTS server_app."店铺" (
+  "编号" uuid PRIMARY KEY, "账号编号" uuid NOT NULL REFERENCES server_app."账号"("编号"), "店铺名称" text NOT NULL,
+  "平台" text NOT NULL DEFAULT 'qianniu', "平台店铺标识" text, "启动网址" text NOT NULL,
+  "备注" text NOT NULL DEFAULT '', "已归档" boolean NOT NULL DEFAULT false, "创建时间" timestamptz NOT NULL DEFAULT now(), "更新时间" timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS shops_owner ON server_app.shops(account_id,archived);
-CREATE TABLE IF NOT EXISTS server_app.shop_accounts (
-  shop_id uuid PRIMARY KEY REFERENCES server_app.shops(id), member_id text NOT NULL
+CREATE INDEX IF NOT EXISTS shops_owner ON server_app."店铺"("账号编号","已归档");
+CREATE TABLE IF NOT EXISTS server_app."店铺平台账号" (
+  "关联店铺编号" uuid PRIMARY KEY REFERENCES server_app."店铺"("编号"), "平台会员编号" text NOT NULL
 );
-CREATE TABLE IF NOT EXISTS server_app.batches (
-  id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES server_app.accounts(id),
-  device_id uuid REFERENCES server_app.devices(id), status text NOT NULL, payload jsonb NOT NULL,
-  lease_until timestamptz, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS server_app."采集批次" (
+  "编号" uuid PRIMARY KEY, "账号编号" uuid NOT NULL REFERENCES server_app."账号"("编号"),
+  "设备编号" uuid REFERENCES server_app."设备"("编号"), "状态" text NOT NULL, "任务内容" jsonb NOT NULL,
+  "租约到期时间" timestamptz, "创建时间" timestamptz NOT NULL, "更新时间" timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_batch ON server_app.batches(account_id) WHERE status='running';
-CREATE TABLE IF NOT EXISTS server_app.audit_events (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, actor_id uuid REFERENCES server_app.accounts(id),
-  action text NOT NULL, subject_id uuid, detail jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now()
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_batch ON server_app."采集批次"("账号编号") WHERE "状态"='running';
+CREATE TABLE IF NOT EXISTS server_app."操作审计" (
+  "编号" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "操作人编号" uuid REFERENCES server_app."账号"("编号"),
+  "操作" text NOT NULL, "对象编号" uuid, "详情" jsonb NOT NULL DEFAULT '{}'::jsonb, "创建时间" timestamptz NOT NULL DEFAULT now()
 );
-ALTER TABLE shop_reports.imports ADD COLUMN IF NOT EXISTS account_id uuid REFERENCES server_app.accounts(id);
-CREATE INDEX IF NOT EXISTS imports_owner ON shop_reports.imports(account_id,imported_at);
-CREATE OR REPLACE VIEW shop_reports.report_data AS
-  SELECT r.*, i.store_name, i.headers, i.schema_hash, i.imported_at, i.account_id
-  FROM shop_reports.data_rows r JOIN shop_reports.imports i ON i.id=r.import_id;
+ALTER TABLE shop_reports."报表导入" ADD COLUMN IF NOT EXISTS "账号编号" uuid REFERENCES server_app."账号"("编号");
+CREATE INDEX IF NOT EXISTS imports_owner ON shop_reports."报表导入"("账号编号","导入时间");
+CREATE OR REPLACE VIEW shop_reports."报表数据" AS
+  SELECT r.*, i."店铺名称", i."原始表头", i."表头摘要", i."导入时间", i."账号编号"
+  FROM shop_reports."报表明细" r JOIN shop_reports."报表导入" i ON i."编号"=r."导入编号";
 
 -- Correct historical snapshots written before SQL dates were kept timezone-free.
-UPDATE server_app.batches b SET payload=jsonb_set(b.payload,'{reportDate}',to_jsonb(i.report_date::text))
-FROM (SELECT batch_id,min(report_date) AS report_date FROM shop_reports.imports GROUP BY batch_id HAVING count(DISTINCT report_date)=1) i
-WHERE b.id=i.batch_id AND b.status='completed' AND b.payload->>'reportDate' IS DISTINCT FROM i.report_date::text;
+UPDATE server_app."采集批次" b SET "任务内容"=jsonb_set(b."任务内容",'{reportDate}',to_jsonb(i."报表日期"::text))
+FROM (SELECT "批次编号",min("报表日期") AS "报表日期" FROM shop_reports."报表导入" GROUP BY "批次编号" HAVING count(DISTINCT "报表日期")=1) i
+WHERE b."编号"=i."批次编号" AND b."状态"='completed' AND b."任务内容"->>'reportDate' IS DISTINCT FROM i."报表日期"::text;

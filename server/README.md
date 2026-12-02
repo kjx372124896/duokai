@@ -6,6 +6,18 @@
 
 ## 本机启动
 
+服务端所有物理表名和字段名使用中文，保留 `server_app` 与 `shop_reports` 两个 Schema 分组。更新旧版服务时先备份数据库、停止旧服务，再启动新代码；启动迁移会在同一事务内将英文表及字段原地重命名，并把旧报表的 `c0001` 等 JSON 键转换为原始中文表头。迁移可重复执行，失败完整回滚；账号密码摘要、设备绑定、会话令牌、外键及报表数据均保留。HTTP 接口继续使用原有字段格式，兼容已有桌面客户端。本机 SQLite 缓存不在这次改名范围内。
+
+主要表：`server_app."账号"`、`"设备"`、`"登录会话"`、`"登录验证"`、`"换机申请"`、`"请求防重放"`、`"店铺"`、`"店铺平台账号"`、`"采集批次"`、`"操作审计"`；`shop_reports."报表导入"`、`"报表日期索引"`、`"报表明细"`、`"结构迁移"`，以及视图 `shop_reports."报表数据"`。
+
+例如按中文指标查询：
+
+```sql
+SELECT "店铺名称", "报表日期", "指标数据"->>'花费' AS "花费"
+FROM shop_reports."报表数据"
+WHERE "报表类型"='site_cost_ratio';
+```
+
 在项目根目录执行：
 
 ```powershell
@@ -29,6 +41,8 @@ pnpm server:start
 5. 调整 `deploy/shop-multi-open.service` 中的 Node 路径，复制至 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 和 `systemctl enable --now shop-multi-open`。服务启动时自动执行幂等迁移。
 6. 修改 `deploy/nginx.conf` 的域名、证书路径，配置反向代理。`PUBLIC_ORIGIN` 必须与实际访问管理页的源完全一致，包含协议及非默认端口。
 7. `0.3.1` 客户端默认连接 `https://duokai.kejinxi.top`。若需其他服务地址，在安装目录旁的 `.env` 填写 `SERVER_URL=https://实际域名` 并重启。远程地址要求受信任的 HTTPS 证书；PostgreSQL 是否启用 TLS 独立配置。
+
+`v0.3.3` 起，GitHub Release 附带 `shop-multi-open-server-版本.tar.gz`，包内直接是服务端目录内容，可解压至 `/opt/shop-multi-open/server`。中文表升级前等待采集结束，备份 PostgreSQL，执行 `sudo systemctl stop shop-multi-open`，再更新服务端文件并安装依赖。保留 `/etc/shop-multi-open.env` 和 `/var/lib/shop-multi-open`，执行 `sudo systemctl start shop-multi-open` 后自动迁移。用 `curl -fsS http://127.0.0.1:8788/health` 及 `sudo journalctl -u shop-multi-open -n 50 --no-pager` 检查结果。Windows 安装包不更新服务器程序。
 
 日志：`journalctl -u shop-multi-open -f`。健康检查：`GET /health` 会实际检查 PostgreSQL 连接。API 仅监听本机时通过 Nginx 对外提供服务。运行一个服务进程；并发上传在 PostgreSQL 中按店铺、类型、日期加锁，账号同时只允许一个采集批次。
 

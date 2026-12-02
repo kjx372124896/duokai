@@ -36,7 +36,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
-          foreach ($file in @("dist/shop-multi-open-$version-setup.exe", "dist/shop-multi-open-$version-setup.exe.blockmap", 'dist/latest.yml')) {
+          git archive --format=tar.gz --output="dist/shop-multi-open-server-$version.tar.gz" HEAD:server
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot package server source' }
+          foreach ($file in @("dist/shop-multi-open-$version-setup.exe", "dist/shop-multi-open-$version-setup.exe.blockmap", 'dist/latest.yml', "dist/shop-multi-open-server-$version.tar.gz")) {
             if (!(Test-Path -LiteralPath $file)) { throw "Missing release asset: $file" }
           }
       - name: Publish complete GitHub Release
@@ -54,7 +56,7 @@ jobs:
             if (!$release.isDraft) { throw 'Published releases cannot be overwritten; use a new version' }
           }
           $version = (Get-Content package.json | ConvertFrom-Json).version
-          $assets = @("dist/shop-multi-open-$version-setup.exe", "dist/shop-multi-open-$version-setup.exe.blockmap", 'dist/latest.yml')
+          $assets = @("dist/shop-multi-open-$version-setup.exe", "dist/shop-multi-open-$version-setup.exe.blockmap", 'dist/latest.yml', "dist/shop-multi-open-server-$version.tar.gz")
           gh release upload $tag @assets --clobber
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
           gh release edit $tag --draft=false --latest

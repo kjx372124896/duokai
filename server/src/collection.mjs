@@ -42,7 +42,7 @@ function shopView(row) {
 export async function listShops(pool, ctx) {
   return (
     await pool.query(
-      'SELECT s.*,a.member_id FROM server_app.shops s LEFT JOIN server_app.shop_accounts a ON a.shop_id=s.id WHERE s.account_id=$1 AND NOT s.archived ORDER BY s.created_at DESC,s.id',
+      'SELECT s.*,a."平台会员编号" FROM server_app."店铺" s LEFT JOIN server_app."店铺平台账号" a ON a."关联店铺编号"=s."编号" WHERE s."账号编号"=$1 AND NOT s."已归档" ORDER BY s."创建时间" DESC,s."编号"',
       [ctx.accountId]
     )
   ).rows.map(shopView)
@@ -59,12 +59,12 @@ export async function saveShop(pool, ctx, id, input) {
   return transaction(pool, async (db) => {
     await guardClient(db, ctx)
     const existing = (
-      await db.query('SELECT account_id FROM server_app.shops WHERE id=$1 FOR UPDATE', [id])
+      await db.query('SELECT "账号编号" FROM server_app."店铺" WHERE "编号"=$1 FOR UPDATE', [id])
     ).rows[0]
     if (existing && existing.account_id !== ctx.accountId) fail('STORE_NOT_FOUND', 404)
     const row = (
       await db.query(
-        'INSERT INTO server_app.shops(id,account_id,store_name,shop_identifier,start_url,remark) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO UPDATE SET store_name=excluded.store_name,shop_identifier=excluded.shop_identifier,start_url=excluded.start_url,remark=excluded.remark,archived=false,updated_at=now() WHERE server_app.shops.account_id=excluded.account_id RETURNING *',
+        'INSERT INTO server_app."店铺"("编号","账号编号","店铺名称","平台店铺标识","启动网址","备注") VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT("编号") DO UPDATE SET "店铺名称"=excluded."店铺名称","平台店铺标识"=excluded."平台店铺标识","启动网址"=excluded."启动网址","备注"=excluded."备注","已归档"=false,"更新时间"=now() WHERE server_app."店铺"."账号编号"=excluded."账号编号" RETURNING *',
         [
           id,
           ctx.accountId,
@@ -83,7 +83,7 @@ export async function archiveShop(pool, ctx, id) {
   return transaction(pool, async (db) => {
     await guardClient(db, ctx)
     await db.query(
-      'UPDATE server_app.shops SET archived=true,updated_at=now() WHERE id=$1 AND account_id=$2',
+      'UPDATE server_app."店铺" SET "已归档"=true,"更新时间"=now() WHERE "编号"=$1 AND "账号编号"=$2',
       [uuid(id), ctx.accountId]
     )
     return { deleted: true }
@@ -97,17 +97,20 @@ export async function bindShopIdentity(pool, ctx, id, input) {
     if (
       !(
         await db.query(
-          'SELECT 1 FROM server_app.shops WHERE id=$1 AND account_id=$2 AND NOT archived FOR UPDATE',
+          'SELECT 1 FROM server_app."店铺" WHERE "编号"=$1 AND "账号编号"=$2 AND NOT "已归档" FOR UPDATE',
           [uuid(id), ctx.accountId]
         )
       ).rowCount
     )
       fail('STORE_NOT_FOUND', 404)
     const old = (
-      await db.query('SELECT member_id FROM server_app.shop_accounts WHERE shop_id=$1', [id])
+      await db.query(
+        'SELECT "平台会员编号" FROM server_app."店铺平台账号" WHERE "关联店铺编号"=$1',
+        [id]
+      )
     ).rows[0]
     if (old && old.member_id !== memberId) fail('SESSION_IDENTITY_MISMATCH', 409)
-    await db.query('INSERT INTO server_app.shop_accounts VALUES($1,$2) ON CONFLICT DO NOTHING', [
+    await db.query('INSERT INTO server_app."店铺平台账号" VALUES($1,$2) ON CONFLICT DO NOTHING', [
       id,
       memberId
     ])
@@ -131,7 +134,7 @@ function reportDate(value, historical = true) {
 }
 async function expireBatches(db, accountId) {
   await db.query(
-    "UPDATE server_app.batches SET status='interrupted',payload=jsonb_set(payload,'{status}','\"interrupted\"'::jsonb) WHERE account_id=$1 AND status='running' AND lease_until<now()",
+    'UPDATE server_app."采集批次" SET "状态"=\'interrupted\',"任务内容"=jsonb_set("任务内容",\'{status}\',\'"interrupted"\'::jsonb) WHERE "账号编号"=$1 AND "状态"=\'running\' AND "租约到期时间"<now()',
     [accountId]
   )
 }
@@ -139,7 +142,7 @@ export async function listBatches(pool, ctx) {
   await expireBatches(pool, ctx.accountId)
   return (
     await pool.query(
-      'SELECT payload FROM server_app.batches WHERE account_id=$1 ORDER BY created_at DESC LIMIT 100',
+      'SELECT "任务内容" FROM server_app."采集批次" WHERE "账号编号"=$1 ORDER BY "创建时间" DESC LIMIT 100',
       [ctx.accountId]
     )
   ).rows.map((row) => row.payload)
@@ -154,13 +157,15 @@ export async function createBatch(pool, ctx, input) {
     fail('INVALID_STORES')
   const ids = [...new Set(input.storeIds.map(uuid))]
   return transaction(pool, async (db) => {
-    await db.query('SELECT id FROM server_app.accounts WHERE id=$1 FOR UPDATE', [ctx.accountId])
+    await db.query('SELECT "编号" FROM server_app."账号" WHERE "编号"=$1 FOR UPDATE', [
+      ctx.accountId
+    ])
     await guardClient(db, ctx)
     const old = (
-      await db.query('SELECT payload FROM server_app.batches WHERE id=$1 AND account_id=$2', [
-        id,
-        ctx.accountId
-      ])
+      await db.query(
+        'SELECT "任务内容" FROM server_app."采集批次" WHERE "编号"=$1 AND "账号编号"=$2',
+        [id, ctx.accountId]
+      )
     ).rows[0]
     if (old) {
       if (
@@ -175,7 +180,7 @@ export async function createBatch(pool, ctx, input) {
     if (
       (
         await db.query(
-          "SELECT 1 FROM server_app.batches WHERE account_id=$1 AND status='running'",
+          'SELECT 1 FROM server_app."采集批次" WHERE "账号编号"=$1 AND "状态"=\'running\'',
           [ctx.accountId]
         )
       ).rowCount
@@ -183,7 +188,7 @@ export async function createBatch(pool, ctx, input) {
       fail('BATCH_ACTIVE', 409)
     const shops = (
       await db.query(
-        'SELECT * FROM server_app.shops WHERE account_id=$1 AND id=ANY($2::uuid[]) AND NOT archived FOR SHARE',
+        'SELECT * FROM server_app."店铺" WHERE "账号编号"=$1 AND "编号"=ANY($2::uuid[]) AND NOT "已归档" FOR SHARE',
         [ctx.accountId, ids]
       )
     ).rows
@@ -212,7 +217,7 @@ export async function createBatch(pool, ctx, input) {
       }))
     }
     await db.query(
-      "INSERT INTO server_app.batches VALUES($1,$2,$3,'running',$4::jsonb,now()+interval '60 seconds',$5,now())",
+      "INSERT INTO server_app.\"采集批次\" VALUES($1,$2,$3,'running',$4::jsonb,now()+interval '60 seconds',$5,now())",
       [id, ctx.accountId, ctx.deviceId, JSON.stringify(batch), now]
     )
     return batch
@@ -220,10 +225,10 @@ export async function createBatch(pool, ctx, input) {
 }
 async function ownedBatch(db, ctx, id, active = false) {
   const row = (
-    await db.query('SELECT * FROM server_app.batches WHERE id=$1 AND account_id=$2 FOR UPDATE', [
-      uuid(id),
-      ctx.accountId
-    ])
+    await db.query(
+      'SELECT * FROM server_app."采集批次" WHERE "编号"=$1 AND "账号编号"=$2 FOR UPDATE',
+      [uuid(id), ctx.accountId]
+    )
   ).rows[0]
   if (!row) fail('BATCH_NOT_FOUND', 404)
   if (
@@ -237,13 +242,15 @@ async function ownedBatch(db, ctx, id, active = false) {
 }
 export async function resumeBatch(pool, ctx, id, input) {
   return transaction(pool, async (db) => {
-    await db.query('SELECT id FROM server_app.accounts WHERE id=$1 FOR UPDATE', [ctx.accountId])
+    await db.query('SELECT "编号" FROM server_app."账号" WHERE "编号"=$1 FOR UPDATE', [
+      ctx.accountId
+    ])
     await guardClient(db, ctx)
     await expireBatches(db, ctx.accountId)
     if (
       (
         await db.query(
-          "SELECT 1 FROM server_app.batches WHERE account_id=$1 AND status='running' AND id<>$2",
+          'SELECT 1 FROM server_app."采集批次" WHERE "账号编号"=$1 AND "状态"=\'running\' AND "编号"<>$2',
           [ctx.accountId, uuid(id)]
         )
       ).rowCount
@@ -281,7 +288,7 @@ export async function resumeBatch(pool, ctx, id, input) {
         }
     }
     await db.query(
-      "UPDATE server_app.batches SET device_id=$2,status='running',payload=$3::jsonb,lease_until=now()+interval '60 seconds',updated_at=now() WHERE id=$1",
+      'UPDATE server_app."采集批次" SET "设备编号"=$2,"状态"=\'running\',"任务内容"=$3::jsonb,"租约到期时间"=now()+interval \'60 seconds\',"更新时间"=now() WHERE "编号"=$1',
       [id, ctx.deviceId, JSON.stringify(batch)]
     )
     return batch
@@ -292,7 +299,7 @@ export async function renewBatch(pool, ctx, id) {
     await guardClient(db, ctx)
     await ownedBatch(db, ctx, id, true)
     await db.query(
-      "UPDATE server_app.batches SET lease_until=now()+interval '60 seconds' WHERE id=$1",
+      'UPDATE server_app."采集批次" SET "租约到期时间"=now()+interval \'60 seconds\' WHERE "编号"=$1',
       [id]
     )
     return { renewed: true }
@@ -314,7 +321,7 @@ export async function updateBatch(pool, ctx, id, input) {
       fail('BATCH_CONFIG_MISMATCH', 409)
     const imported = (
       await db.query(
-        'SELECT id,row_count FROM shop_reports.imports WHERE batch_id=$1 AND account_id=$2',
+        'SELECT "编号","行数" FROM shop_reports."报表导入" WHERE "批次编号"=$1 AND "账号编号"=$2',
         [id, ctx.accountId]
       )
     ).rows
@@ -367,7 +374,7 @@ export async function updateBatch(pool, ctx, id, input) {
     )
       fail('REPORT_NOT_IMPORTED', 409)
     await db.query(
-      "UPDATE server_app.batches SET status=$2,payload=$3::jsonb,lease_until=CASE WHEN $2='running' THEN now()+interval '60 seconds' ELSE NULL END,updated_at=now() WHERE id=$1",
+      'UPDATE server_app."采集批次" SET "状态"=$2,"任务内容"=$3::jsonb,"租约到期时间"=CASE WHEN $2=\'running\' THEN now()+interval \'60 seconds\' ELSE NULL END,"更新时间"=now() WHERE "编号"=$1',
       [id, batch.status, JSON.stringify(batch)]
     )
     return batch
@@ -375,7 +382,7 @@ export async function updateBatch(pool, ctx, id, input) {
 }
 export async function uploadReport(pool, ctx, batchId, taskId, bytes, storageRoot) {
   const row = (
-    await pool.query('SELECT * FROM server_app.batches WHERE id=$1 AND account_id=$2', [
+    await pool.query('SELECT * FROM server_app."采集批次" WHERE "编号"=$1 AND "账号编号"=$2', [
       uuid(batchId),
       ctx.accountId
     ])
@@ -436,7 +443,7 @@ export async function uploadReport(pool, ctx, batchId, taskId, bytes, storageRoo
         await guardClient(db, ctx)
         const lease = (
           await db.query(
-            "SELECT 1 FROM server_app.batches WHERE id=$1 AND account_id=$2 AND device_id=$3 AND status='running' AND lease_until>now() FOR SHARE",
+            'SELECT 1 FROM server_app."采集批次" WHERE "编号"=$1 AND "账号编号"=$2 AND "设备编号"=$3 AND "状态"=\'running\' AND "租约到期时间">now() FOR SHARE',
             [batchId, ctx.accountId, ctx.deviceId]
           )
         ).rowCount
@@ -452,7 +459,7 @@ export async function uploadReport(pool, ctx, batchId, taskId, bytes, storageRoo
 export async function legacySummary(pool) {
   return (
     await pool.query(
-      'SELECT count(*)::int AS reports,count(DISTINCT store_id)::int AS stores,COALESCE(sum(row_count),0)::int AS rows FROM shop_reports.imports WHERE account_id IS NULL'
+      'SELECT count(*)::int AS reports,count(DISTINCT "店铺编号")::int AS stores,COALESCE(sum("行数"),0)::int AS rows FROM shop_reports."报表导入" WHERE "账号编号" IS NULL'
     )
   ).rows[0]
 }
@@ -461,19 +468,19 @@ export async function assignLegacy(pool, actor, accountId, storageRoot, legacyRo
     await db.query("SELECT pg_advisory_xact_lock(hashtext('server_app.legacy'))")
     const account = (
       await db.query(
-        "SELECT id FROM server_app.accounts WHERE id=$1 AND role='client' AND enabled FOR UPDATE",
+        'SELECT "编号" FROM server_app."账号" WHERE "编号"=$1 AND "角色"=\'client\' AND "启用" FOR UPDATE',
         [uuid(accountId)]
       )
     ).rows[0]
     if (!account) fail('ACCOUNT_NOT_FOUND', 404)
     const imports = (
       await db.query(
-        'SELECT * FROM shop_reports.imports WHERE account_id IS NULL ORDER BY imported_at'
+        'SELECT * FROM shop_reports."报表导入" WHERE "账号编号" IS NULL ORDER BY "导入时间"'
       )
     ).rows
     const current = (
       await db.query(
-        'SELECT i.* FROM shop_reports.imports i JOIN shop_reports.report_partitions p ON p.import_id=i.id WHERE i.account_id IS NULL'
+        'SELECT i.* FROM shop_reports."报表导入" i JOIN shop_reports."报表日期索引" p ON p."导入编号"=i."编号" WHERE i."账号编号" IS NULL'
       )
     ).rows
     for (const record of current) {
@@ -484,17 +491,17 @@ export async function assignLegacy(pool, actor, accountId, storageRoot, legacyRo
       if (hash(bytes) !== file.sha256) fail('ARTIFACT_HASH_MISMATCH', 409)
       await publishReportCsv(path.join(storageRoot, 'reports', accountId), file.path, bytes)
       file.path = accountId + '/' + file.path
-      await db.query('UPDATE shop_reports.imports SET files=$2::jsonb WHERE id=$1', [
+      await db.query('UPDATE shop_reports."报表导入" SET "文件清单"=$2::jsonb WHERE "编号"=$1', [
         record.id,
         JSON.stringify([file])
       ])
     }
     for (const record of imports)
       await db.query(
-        'INSERT INTO server_app.shops(id,account_id,store_name,start_url) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING',
+        'INSERT INTO server_app."店铺"("编号","账号编号","店铺名称","启动网址") VALUES($1,$2,$3,$4) ON CONFLICT("编号") DO NOTHING',
         [record.store_id, accountId, record.store_name, startUrl]
       )
-    await db.query('UPDATE shop_reports.imports SET account_id=$1 WHERE account_id IS NULL', [
+    await db.query('UPDATE shop_reports."报表导入" SET "账号编号"=$1 WHERE "账号编号" IS NULL', [
       accountId
     ])
     const groups = Map.groupBy(imports, (record) => record.batch_id)
@@ -525,12 +532,12 @@ export async function assignLegacy(pool, actor, accountId, storageRoot, legacyRo
         shops
       }
       await db.query(
-        "INSERT INTO server_app.batches(id,account_id,status,payload,created_at) VALUES($1,$2,'completed',$3::jsonb,$4) ON CONFLICT(id) DO NOTHING",
+        'INSERT INTO server_app."采集批次"("编号","账号编号","状态","任务内容","创建时间") VALUES($1,$2,\'completed\',$3::jsonb,$4) ON CONFLICT("编号") DO NOTHING',
         [id, accountId, JSON.stringify(batch), batch.createdAt]
       )
     }
     await db.query(
-      'INSERT INTO server_app.audit_events(actor_id,action,subject_id,detail) VALUES($1,$2,$3,$4::jsonb)',
+      'INSERT INTO server_app."操作审计"("操作人编号","操作","对象编号","详情") VALUES($1,$2,$3,$4::jsonb)',
       [actor.id, 'legacy.assigned', accountId, JSON.stringify({ reports: imports.length })]
     )
     return { reports: imports.length }

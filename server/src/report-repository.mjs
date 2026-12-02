@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'dotenv'
 import { Pool, types } from 'pg'
+import { ChineseDatabaseClient } from './database-names.mjs'
+import { migrateDatabase } from './schema-migration.mjs'
 import { parseCsvBuffer } from './report-core/csv-parser.mjs'
 import {
   buildReportSchemaDefinition,
@@ -29,6 +31,7 @@ export function createReportPool(envFile) {
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('.env 中的 PGPORT 无效。')
   return new Pool({
+    Client: ChineseDatabaseClient,
     host: config.PGHOST || '127.0.0.1',
     port,
     database: config.PGDATABASE,
@@ -57,56 +60,7 @@ export function createReportPool(envFile) {
 }
 
 export async function migrateReports(pool) {
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('shop_reports.migrations'))")
-    await client.query(`
-      CREATE SCHEMA IF NOT EXISTS shop_reports;
-      CREATE TABLE IF NOT EXISTS shop_reports.schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
-      CREATE TABLE IF NOT EXISTS shop_reports.imports (
-        id uuid PRIMARY KEY, batch_id uuid NOT NULL, store_id uuid NOT NULL, store_name text NOT NULL,
-        report_type text NOT NULL CHECK(report_type IN ('product','content')), report_date date NOT NULL,
-        requested_at timestamptz NOT NULL, imported_at timestamptz NOT NULL DEFAULT now(),
-        schema_hash text NOT NULL, headers jsonb NOT NULL, row_count integer NOT NULL,
-        encoding text NOT NULL, files jsonb NOT NULL, config jsonb NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS shop_reports.report_partitions (
-        store_id uuid NOT NULL, report_type text NOT NULL, report_date date NOT NULL,
-        import_id uuid NOT NULL REFERENCES shop_reports.imports(id),
-        PRIMARY KEY(store_id,report_type,report_date)
-      );
-      CREATE TABLE IF NOT EXISTS shop_reports.data_rows (
-        store_id uuid NOT NULL, report_type text NOT NULL, report_date date NOT NULL,
-        row_number integer NOT NULL, import_id uuid NOT NULL REFERENCES shop_reports.imports(id), row_data jsonb NOT NULL,
-        PRIMARY KEY(store_id,report_type,report_date,row_number)
-      );
-      CREATE INDEX IF NOT EXISTS data_rows_date_idx ON shop_reports.data_rows(report_date,store_id,report_type);
-      DO $$ BEGIN
-        IF to_regclass('shop_reports.report_data') IS NULL THEN
-          EXECUTE 'CREATE VIEW shop_reports.report_data AS SELECT r.*, i.store_name, i.headers, i.schema_hash, i.imported_at FROM shop_reports.data_rows r JOIN shop_reports.imports i ON i.id=r.import_id';
-        END IF;
-      END $$;
-      INSERT INTO shop_reports.schema_migrations(version) VALUES (1) ON CONFLICT DO NOTHING;
-    `)
-    const upgraded = await client.query(
-      'SELECT 1 FROM shop_reports.schema_migrations WHERE version=2'
-    )
-    if (!upgraded.rowCount) {
-      await client.query(`
-        ALTER TABLE shop_reports.imports DROP CONSTRAINT IF EXISTS imports_report_type_check;
-        ALTER TABLE shop_reports.imports ADD CONSTRAINT imports_report_type_check
-          CHECK(report_type IN ('product','content','site_cost_ratio'));
-        INSERT INTO shop_reports.schema_migrations(version) VALUES (2);
-      `)
-    }
-    await client.query('COMMIT')
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => {})
-    throw error
-  } finally {
-    client.release()
-  }
+  await migrateDatabase(pool)
 }
 
 export async function replaceReport(pool, input) {
@@ -177,14 +131,14 @@ export async function replaceReport(pool, input) {
       !accountId ||
       !(
         await client.query(
-          'SELECT 1 FROM server_app.shops WHERE id=$1 AND account_id=$2 FOR SHARE',
+          'SELECT 1 FROM server_app."店铺" WHERE "编号"=$1 AND "账号编号"=$2 FOR SHARE',
           [storeId, accountId]
         )
       ).rowCount
     )
       throw Object.assign(new Error('Store unavailable'), { code: 'STORE_NOT_FOUND', status: 404 })
     const existing = await client.query(
-      'SELECT id,row_count,files FROM shop_reports.imports WHERE id=$1 AND account_id=$2 AND store_id=$3',
+      'SELECT "编号","行数","文件清单" FROM shop_reports."报表导入" WHERE "编号"=$1 AND "账号编号"=$2 AND "店铺编号"=$3',
       [taskId, accountId, storeId]
     )
     if (existing.rowCount) {
@@ -197,7 +151,7 @@ export async function replaceReport(pool, input) {
           status: 409
         })
       const current = await client.query(
-        'SELECT 1 FROM shop_reports.report_partitions WHERE import_id=$1',
+        'SELECT 1 FROM shop_reports."报表日期索引" WHERE "导入编号"=$1',
         [taskId]
       )
       await client.query('COMMIT')
@@ -206,8 +160,8 @@ export async function replaceReport(pool, input) {
       return { rowCount: existing.rows[0].row_count, skipped: true, current: allCurrent }
     }
     const latest = await client.query(
-      `SELECT i.requested_at FROM shop_reports.report_partitions p
-      JOIN shop_reports.imports i ON i.id=p.import_id WHERE p.store_id=$1 AND p.report_type=$2 AND p.report_date BETWEEN $3 AND $4`,
+      `SELECT i."采集请求时间" FROM shop_reports."报表日期索引" p
+      JOIN shop_reports."报表导入" i ON i."编号"=p."导入编号" WHERE p."店铺编号"=$1 AND p."报表类型"=$2 AND p."报表日期" BETWEEN $3 AND $4`,
       [storeId, reportType, startDate, endDate]
     )
     if (latest.rows.some((row) => new Date(row.requested_at) > new Date(requestedAt))) {
@@ -217,8 +171,8 @@ export async function replaceReport(pool, input) {
       })
     }
     await client.query(
-      `INSERT INTO shop_reports.imports
-      (id,batch_id,store_id,store_name,report_type,report_date,requested_at,schema_hash,headers,row_count,encoding,files,config,account_id)
+      `INSERT INTO shop_reports."报表导入"
+      ("编号","批次编号","店铺编号","店铺名称","报表类型","报表日期","采集请求时间","表头摘要","原始表头","行数","文件编码","文件清单","采集配置","账号编号")
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12::jsonb,$13::jsonb,$14)`,
       [
         taskId,
@@ -238,7 +192,7 @@ export async function replaceReport(pool, input) {
       ]
     )
     await client.query(
-      'DELETE FROM shop_reports.data_rows WHERE store_id=$1 AND report_type=$2 AND report_date BETWEEN $3 AND $4',
+      'DELETE FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=$2 AND "报表日期" BETWEEN $3 AND $4',
       [storeId, reportType, startDate, endDate]
     )
     for (let offset = 0; offset < parsed.rows.length; offset += 250) {
@@ -258,15 +212,15 @@ export async function replaceReport(pool, input) {
         )
       })
       await client.query(
-        'INSERT INTO shop_reports.data_rows(store_id,report_type,report_date,row_number,import_id,row_data) VALUES ' +
+        'INSERT INTO shop_reports."报表明细"("店铺编号","报表类型","报表日期","行号","导入编号","指标数据") VALUES ' +
           placeholders.join(','),
         values
       )
     }
     await client.query(
-      `INSERT INTO shop_reports.report_partitions(store_id,report_type,report_date,import_id)
+      `INSERT INTO shop_reports."报表日期索引"("店铺编号","报表类型","报表日期","导入编号")
       SELECT $1,$2,date,$4 FROM unnest($3::date[]) AS date
-      ON CONFLICT(store_id,report_type,report_date) DO UPDATE SET import_id=EXCLUDED.import_id`,
+      ON CONFLICT("店铺编号","报表类型","报表日期") DO UPDATE SET "导入编号"=EXCLUDED."导入编号"`,
       [storeId, reportType, dates, taskId]
     )
     await client.query('COMMIT')

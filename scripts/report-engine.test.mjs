@@ -4,6 +4,14 @@ import { buildReportPayload } from '../src/main/services/reports/engine/report-c
 import { AlimamaReportClient } from '../src/main/services/reports/engine/alimama-report-client.mjs'
 import { reportFileName } from '../src/main/services/reports/report-files.mjs'
 import { reportFileName as serverReportFileName } from '../server/src/files.mjs'
+import {
+  buildReportSchemaDefinition,
+  mapReportRow
+} from '../server/src/report-core/report-data.mjs'
+import {
+  buildReportSchemaDefinition as clientSchema,
+  mapReportRow as clientRow
+} from '../src/main/services/reports/engine/report-data.mjs'
 
 // Captured from the all-metrics export dialog on 2026-12-02, without credentials.
 const observed = {
@@ -49,6 +57,23 @@ const config = {
   endDate: '2026-12-01',
   excelName: observed.excelName
 }
+
+test('report values use Chinese headers and preserve duplicate, blank and special header values', () => {
+  const headers = ['日期', '花费', '花费', '', '花费（2）', '__proto__', '名称"含引号']
+  const schema = buildReportSchemaDefinition('product', headers)
+  const values = ['2026-12-01', '12.30', '0', '空表头值', '重复表头值', '特殊键值', '原始值']
+  const expected = {
+    日期: '2026-12-01',
+    花费: '12.30',
+    '花费（2）': '0',
+    未命名列4: '空表头值',
+    '花费（2）（2）': '重复表头值',
+    ['__proto__']: '特殊键值',
+    '名称"含引号': '原始值'
+  }
+  assert.deepEqual(mapReportRow(schema, values), expected)
+  assert.deepEqual(clientRow(clientSchema('product', headers), values), expected)
+})
 
 test('site cost ratio payload matches the actual all-metrics export request', () => {
   assert.deepEqual(buildReportPayload(config), observed)

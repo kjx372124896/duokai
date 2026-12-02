@@ -30,6 +30,7 @@ import {
 import { audit, transaction } from './database.mjs'
 import { fail, hash, passwordHash, uuid } from './crypto.mjs'
 import { createReleaseMirror } from './update-mirror.mjs'
+import { buildReportSchemaDefinition } from './report-core/report-data.mjs'
 
 const messages = {
   INVALID_CREDENTIALS: '账号或密码错误。',
@@ -82,7 +83,7 @@ async function readBody(request, limit) {
 async function reportFile(pool, storageRoot, id, ownerId) {
   const row = (
     await pool.query(
-      'SELECT i.* FROM shop_reports.imports i JOIN shop_reports.report_partitions p ON p.import_id=i.id WHERE i.id=$1 AND ($2::uuid IS NULL OR i.account_id=$2)',
+      'SELECT i.* FROM shop_reports."报表导入" i JOIN shop_reports."报表日期索引" p ON p."导入编号"=i."编号" WHERE i."编号"=$1 AND ($2::uuid IS NULL OR i."账号编号"=$2)',
       [uuid(id), ownerId]
     )
   ).rows[0]
@@ -193,7 +194,7 @@ export function createApp({
             csrfToken: actor.csrfToken
           })
         if (route === '/api/admin/logout' && method === 'POST') {
-          await pool.query('UPDATE server_app.sessions SET revoked_at=now() WHERE id=$1', [
+          await pool.query('UPDATE server_app."登录会话" SET "撤销时间"=now() WHERE "编号"=$1', [
             actor.sessionId
           ])
           response.setHeader(
@@ -206,7 +207,7 @@ export function createApp({
           return ok(
             (
               await pool.query(
-                'SELECT a.id,a.username,a.display_name,a.role,a.enabled,a.created_at,a.bound_device_id,d.label AS device_label,d.platform,d.fingerprint,d.last_seen_at FROM server_app.accounts a LEFT JOIN server_app.devices d ON d.id=a.bound_device_id ORDER BY a.created_at'
+                'SELECT a."编号",a."用户名",a."显示名称",a."角色",a."启用",a."创建时间",a."绑定设备编号",d."名称" AS device_label,d."平台",d."设备指纹",d."最近在线时间" FROM server_app."账号" a LEFT JOIN server_app."设备" d ON d."编号"=a."绑定设备编号" ORDER BY a."创建时间"'
               )
             ).rows
           )
@@ -222,17 +223,17 @@ export function createApp({
           await transaction(pool, async (db) => {
             const result = await db.query(
               accountAction[2] === 'password'
-                ? "UPDATE server_app.accounts SET password_hash=$2,revision=revision+1 WHERE id=$1 AND role='client' RETURNING id"
-                : "UPDATE server_app.accounts SET enabled=$2,revision=revision+1 WHERE id=$1 AND role='client' RETURNING id",
+                ? 'UPDATE server_app."账号" SET "密码摘要"=$2,"授权版本"="授权版本"+1 WHERE "编号"=$1 AND "角色"=\'client\' RETURNING "编号"'
+                : 'UPDATE server_app."账号" SET "启用"=$2,"授权版本"="授权版本"+1 WHERE "编号"=$1 AND "角色"=\'client\' RETURNING "编号"',
               [id, password ?? input.enabled]
             )
             if (!result.rowCount) fail('ACCOUNT_NOT_FOUND', 404)
             await db.query(
-              'UPDATE server_app.sessions SET revoked_at=now() WHERE account_id=$1 AND revoked_at IS NULL',
+              'UPDATE server_app."登录会话" SET "撤销时间"=now() WHERE "账号编号"=$1 AND "撤销时间" IS NULL',
               [id]
             )
             await db.query(
-              "UPDATE server_app.batches SET status='interrupted',lease_until=now(),payload=jsonb_set(payload,'{status}','\"interrupted\"'::jsonb) WHERE account_id=$1 AND status='running'",
+              'UPDATE server_app."采集批次" SET "状态"=\'interrupted\',"租约到期时间"=now(),"任务内容"=jsonb_set("任务内容",\'{status}\',\'"interrupted"\'::jsonb) WHERE "账号编号"=$1 AND "状态"=\'running\'',
               [id]
             )
             await audit(db, actor.id, 'account.' + accountAction[2], id)
@@ -243,7 +244,7 @@ export function createApp({
           return ok(
             (
               await pool.query(
-                'SELECT s.id,s.account_id,a.username,s.store_name,s.start_url,s.remark,s.archived,s.created_at,sa.member_id FROM server_app.shops s JOIN server_app.accounts a ON a.id=s.account_id LEFT JOIN server_app.shop_accounts sa ON sa.shop_id=s.id ORDER BY a.username,s.created_at DESC'
+                'SELECT s."编号",s."账号编号",a."用户名",s."店铺名称",s."启动网址",s."备注",s."已归档",s."创建时间",sa."平台会员编号" FROM server_app."店铺" s JOIN server_app."账号" a ON a."编号"=s."账号编号" LEFT JOIN server_app."店铺平台账号" sa ON sa."关联店铺编号"=s."编号" ORDER BY a."用户名",s."创建时间" DESC'
               )
             ).rows
           )
@@ -251,7 +252,7 @@ export function createApp({
           return ok(
             (
               await pool.query(
-                'SELECT r.id,r.reason,r.status,r.label,r.platform,r.fingerprint,r.created_at,r.reviewed_at,r.review_reason,a.username,a.display_name,d.label AS previous_label FROM server_app.device_changes r JOIN server_app.accounts a ON a.id=r.account_id LEFT JOIN server_app.devices d ON d.id=r.previous_device_id ORDER BY r.created_at DESC LIMIT 200'
+                'SELECT r."编号",r."申请原因",r."状态",r."名称",r."平台",r."设备指纹",r."创建时间",r."审核时间",r."审核说明",a."用户名",a."显示名称",d."名称" AS previous_label FROM server_app."换机申请" r JOIN server_app."账号" a ON a."编号"=r."账号编号" LEFT JOIN server_app."设备" d ON d."编号"=r."原设备编号" ORDER BY r."创建时间" DESC LIMIT 200'
               )
             ).rows
           )
@@ -275,7 +276,7 @@ export function createApp({
           return ok(
             (
               await pool.query(
-                'SELECT i.id,i.account_id,a.username,i.store_id,i.store_name,i.report_type,i.report_date,i.row_count,i.encoding,i.imported_at,i.headers,i.files FROM shop_reports.imports i JOIN shop_reports.report_partitions p ON p.import_id=i.id JOIN server_app.accounts a ON a.id=i.account_id WHERE ($1::uuid IS NULL OR i.account_id=$1) ORDER BY i.imported_at DESC LIMIT 300',
+                'SELECT i."编号",i."账号编号",a."用户名",i."店铺编号",i."店铺名称",i."报表类型",i."报表日期",i."行数",i."文件编码",i."导入时间",i."原始表头",i."文件清单" FROM shop_reports."报表导入" i JOIN shop_reports."报表日期索引" p ON p."导入编号"=i."编号" JOIN server_app."账号" a ON a."编号"=i."账号编号" WHERE ($1::uuid IS NULL OR i."账号编号"=$1) ORDER BY i."导入时间" DESC LIMIT 300',
                 [owner]
               )
             ).rows
@@ -285,7 +286,7 @@ export function createApp({
         if (preview && method === 'GET') {
           const record = (
             await pool.query(
-              'SELECT headers FROM shop_reports.imports WHERE id=$1 AND account_id IS NOT NULL',
+              'SELECT "原始表头","报表类型" FROM shop_reports."报表导入" WHERE "编号"=$1 AND "账号编号" IS NOT NULL',
               [uuid(preview[1])]
             )
           ).rows[0]
@@ -293,9 +294,12 @@ export function createApp({
           const page = Math.max(0, Math.min(100000, Number(url.searchParams.get('page')) || 0))
           return ok({
             headers: record.headers,
+            columnKeys: buildReportSchemaDefinition(record.report_type, record.headers).columns.map(
+              (column) => column.columnKey
+            ),
             rows: (
               await pool.query(
-                'SELECT row_data FROM shop_reports.data_rows WHERE import_id=$1 ORDER BY row_number LIMIT 50 OFFSET $2',
+                'SELECT "指标数据" FROM shop_reports."报表明细" WHERE "导入编号"=$1 ORDER BY "行号" LIMIT 50 OFFSET $2',
                 [preview[1], page * 50]
               )
             ).rows.map((row) => row.row_data)
@@ -315,7 +319,7 @@ export function createApp({
         const ctx = await authenticateClient(pool, request, url.pathname + url.search, raw)
         if (route === '/api/client/session' && method === 'GET') return ok({ user: ctx.user })
         if (route === '/api/client/logout' && method === 'POST') {
-          await pool.query('UPDATE server_app.sessions SET revoked_at=now() WHERE id=$1', [
+          await pool.query('UPDATE server_app."登录会话" SET "撤销时间"=now() WHERE "编号"=$1', [
             ctx.sessionId
           ])
           return ok({ loggedOut: true })

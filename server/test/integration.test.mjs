@@ -113,9 +113,9 @@ before(async () => {
   pool = createReportPool(envFile)
   await migrate(pool)
   // Simulate an existing installation with the original two-type constraint.
-  await pool.query(`ALTER TABLE shop_reports.imports DROP CONSTRAINT imports_report_type_check;
-    ALTER TABLE shop_reports.imports ADD CONSTRAINT imports_report_type_check CHECK(report_type IN ('product','content'));
-    DELETE FROM shop_reports.schema_migrations WHERE version=2;`)
+  await pool.query(`ALTER TABLE shop_reports."报表导入" DROP CONSTRAINT "报表类型有效";
+    ALTER TABLE shop_reports."报表导入" ADD CONSTRAINT imports_report_type_check CHECK("报表类型" IN ('product','content'));
+    DELETE FROM shop_reports."结构迁移" WHERE "版本"=2;`)
   await migrate(pool)
   await migrate(pool)
   await bootstrap(pool, {
@@ -249,9 +249,21 @@ test('server parses CSV, preserves all fields, imports idempotently and checks b
     'ARTIFACT_HASH_MISMATCH'
   )
   const rows = (
-    await pool.query('SELECT row_data FROM shop_reports.data_rows WHERE import_id=$1', [task.id])
+    await pool.query('SELECT "指标数据" FROM shop_reports."报表明细" WHERE "导入编号"=$1', [
+      task.id
+    ])
   ).rows
-  assert.equal(rows[0].row_data.c0004, '12.30')
+  assert.equal(rows[0].row_data['消耗'], '12.30')
+  const preview = await success('/api/admin/reports/' + task.id + '/data', undefined, {
+    admin: true
+  })
+  assert.deepEqual(preview.columnKeys, ['日期', '推广ID', '计划ID', '消耗'])
+  assert.deepEqual(preview.rows[0], {
+    日期: '2026-01-02',
+    推广ID: '100',
+    计划ID: '200',
+    消耗: '12.30'
+  })
   assert.equal(
     (await send('/api/client/reports/' + task.id + '/csv', undefined, { client: other })).status,
     404
@@ -279,13 +291,16 @@ test('invalid CSV rolls back; zero-row reports overwrite previous data', async (
   )
   assert.equal(
     Number(
-      (await pool.query('SELECT count(*) FROM shop_reports.data_rows WHERE store_id=$1', [storeId]))
-        .rows[0].count
+      (
+        await pool.query('SELECT count(*) FROM shop_reports."报表明细" WHERE "店铺编号"=$1', [
+          storeId
+        ])
+      ).rows[0].count
     ),
     1
   )
   await pool.query(
-    `CREATE FUNCTION shop_reports.reject_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.row_data->>'c0002'='reject' THEN RAISE EXCEPTION 'fixture rejection'; END IF; RETURN NEW; END $$;CREATE TRIGGER fixture_reject BEFORE INSERT ON shop_reports.data_rows FOR EACH ROW EXECUTE FUNCTION shop_reports.reject_fixture();`
+    `CREATE FUNCTION shop_reports.reject_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."指标数据"->>'推广ID'='reject' THEN RAISE EXCEPTION 'fixture rejection'; END IF; RETURN NEW; END $$;CREATE TRIGGER fixture_reject BEFORE INSERT ON shop_reports."报表明细" FOR EACH ROW EXECUTE FUNCTION shop_reports.reject_fixture();`
   )
   assert.equal(
     (await send(route, Buffer.from(csv.toString().replace(',100,', ',reject,')), { client: owner }))
@@ -295,24 +310,27 @@ test('invalid CSV rolls back; zero-row reports overwrite previous data', async (
   assert.equal(
     (
       await pool.query(
-        'SELECT count(*)::int AS count FROM shop_reports.data_rows WHERE store_id=$1',
+        'SELECT count(*)::int AS count FROM shop_reports."报表明细" WHERE "店铺编号"=$1',
         [storeId]
       )
     ).rows[0].count,
     1
   )
   assert.equal(
-    (await pool.query('SELECT 1 FROM shop_reports.imports WHERE id=$1', [task.id])).rowCount,
+    (await pool.query('SELECT 1 FROM shop_reports."报表导入" WHERE "编号"=$1', [task.id])).rowCount,
     0
   )
   await pool.query(
-    'DROP TRIGGER fixture_reject ON shop_reports.data_rows;DROP FUNCTION shop_reports.reject_fixture()'
+    'DROP TRIGGER fixture_reject ON shop_reports."报表明细";DROP FUNCTION shop_reports.reject_fixture()'
   )
   assert.equal((await success(route, csvEmpty, { client: owner })).rowCount, 0)
   assert.equal(
     Number(
-      (await pool.query('SELECT count(*) FROM shop_reports.data_rows WHERE store_id=$1', [storeId]))
-        .rows[0].count
+      (
+        await pool.query('SELECT count(*) FROM shop_reports."报表明细" WHERE "店铺编号"=$1', [
+          storeId
+        ])
+      ).rows[0].count
     ),
     0
   )
@@ -349,7 +367,7 @@ test('site cost ratio imports independently, resumes, and supports zero-row over
   )
   assert.equal((await success(route, bytes, { client: owner })).rowCount, 1)
   assert.equal((await success(route, bytes, { client: owner })).skipped, true)
-  const row = (await pool.query('SELECT * FROM shop_reports.imports WHERE id=$1', [task.id]))
+  const row = (await pool.query('SELECT * FROM shop_reports."报表导入" WHERE "编号"=$1', [task.id]))
     .rows[0]
   assert.equal(row.report_type, 'site_cost_ratio')
   assert.equal(row.config.unifyType, 'real_whole_site')
@@ -386,7 +404,7 @@ test('site cost ratio imports independently, resumes, and supports zero-row over
   assert.equal(
     (
       await pool.query(
-        "SELECT 1 FROM shop_reports.data_rows WHERE store_id=$1 AND report_type='site_cost_ratio'",
+        'SELECT 1 FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=\'site_cost_ratio\'',
         [storeId]
       )
     ).rowCount,
@@ -395,7 +413,7 @@ test('site cost ratio imports independently, resumes, and supports zero-row over
   assert.equal(
     (
       await pool.query(
-        "SELECT 1 FROM shop_reports.report_partitions WHERE store_id=$1 AND report_type='product'",
+        'SELECT 1 FROM shop_reports."报表日期索引" WHERE "店铺编号"=$1 AND "报表类型"=\'product\'',
         [storeId]
       )
     ).rowCount,
@@ -477,7 +495,7 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
   await success(route(b, 'content'), replacement, { client: owner })
   const rows = (
     await pool.query(
-      "SELECT report_date,row_data FROM shop_reports.data_rows WHERE store_id=$1 AND report_type='product' ORDER BY report_date",
+      'SELECT "报表日期","指标数据" FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=\'product\' ORDER BY "报表日期"',
       [storeId]
     )
   ).rows
@@ -485,7 +503,7 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
     rows.map((r) => r.report_date),
     ['2026-01-02', '2026-01-04']
   )
-  assert.equal(rows[0].row_data.c0004, '8')
+  assert.equal(rows[0].row_data['消耗'], '8')
   await finishBatch(owner, b)
 
   const resumed = await success('/api/client/batches/' + a.id + '/resume', {}, { client: owner })
@@ -502,7 +520,7 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
   assert.equal(
     (
       await pool.query(
-        "SELECT 1 FROM shop_reports.data_rows WHERE store_id=$1 AND report_type='product'",
+        'SELECT 1 FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=\'product\'',
         [storeId]
       )
     ).rowCount,
@@ -510,7 +528,7 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
   )
   assert.equal(
     (
-      await pool.query('SELECT 1 FROM shop_reports.report_partitions WHERE import_id=$1', [
+      await pool.query('SELECT 1 FROM shop_reports."报表日期索引" WHERE "导入编号"=$1', [
         c.shops[0].tasks[0].id
       ])
     ).rowCount,
@@ -524,7 +542,7 @@ test('historical two-report checkpoints remain valid and cannot gain unrequested
   delete b.startDate
   delete b.endDate
   b.shops[0].tasks = b.shops[0].tasks.filter((task) => task.reportType !== 'site_cost_ratio')
-  await pool.query('UPDATE server_app.batches SET payload=$2::jsonb WHERE id=$1', [
+  await pool.query('UPDATE server_app."采集批次" SET "任务内容"=$2::jsonb WHERE "编号"=$1', [
     b.id,
     JSON.stringify(b)
   ])
@@ -550,7 +568,7 @@ test('historical two-report checkpoints remain valid and cannot gain unrequested
 test('expired batch leases reject writes until explicitly resumed', async () => {
   const b = await newBatch(owner, storeId)
   await pool.query(
-    "UPDATE server_app.batches SET lease_until=now()-interval '1 second' WHERE id=$1",
+    'UPDATE server_app."采集批次" SET "租约到期时间"=now()-interval \'1 second\' WHERE "编号"=$1',
     [b.id]
   )
   assert.equal(

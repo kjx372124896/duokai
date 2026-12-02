@@ -244,7 +244,7 @@ try {
   )
   await waitFor(async () =>
     Boolean(
-      (await pool.query("SELECT 1 FROM server_app.accounts WHERE username='web-created'")).rowCount
+      (await pool.query('SELECT 1 FROM server_app."账号" WHERE "用户名"=\'web-created\'')).rowCount
     )
   )
   await waitFor(() =>
@@ -285,7 +285,7 @@ try {
   assert.equal('token' in (await api('getAuthState')), false)
   const identityBytes = await readFile(path.join(appData, 'client-identity.bin'))
   assert.ok(!identityBytes.includes(Buffer.from('PRIVATE KEY')))
-  const owner = (await pool.query("SELECT * FROM server_app.accounts WHERE username='owner'"))
+  const owner = (await pool.query('SELECT * FROM server_app."账号" WHERE "用户名"=\'owner\''))
     .rows[0]
   const profileId = owner.bound_device_id
   const stores = []
@@ -295,7 +295,7 @@ try {
     )
   assert.equal(
     (
-      await pool.query('SELECT count(*)::int AS count FROM server_app.shops WHERE account_id=$1', [
+      await pool.query('SELECT count(*)::int AS count FROM server_app."店铺" WHERE "账号编号"=$1', [
         owner.id
       ])
     ).rows[0].count,
@@ -314,7 +314,7 @@ try {
     }
   })
   assert.equal(
-    (await pool.query('SELECT bound_device_id FROM server_app.accounts WHERE id=$1', [owner.id]))
+    (await pool.query('SELECT "绑定设备编号" FROM server_app."账号" WHERE "编号"=$1', [owner.id]))
       .rows[0].bound_device_id,
     profileId
   )
@@ -365,7 +365,7 @@ try {
   await closeApp()
   const session = (
     await pool.query(
-      "SELECT * FROM server_app.sessions WHERE account_id=$1 AND channel='client' AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1",
+      'SELECT * FROM server_app."登录会话" WHERE "账号编号"=$1 AND "登录渠道"=\'client\' AND "撤销时间" IS NULL ORDER BY "创建时间" DESC LIMIT 1',
       [owner.id]
     )
   ).rows[0]
@@ -405,7 +405,7 @@ try {
   ).run(batch.id, batch.createdAt, 'running', JSON.stringify(batch), owner.id)
   db.close()
   await pool.query(
-    `CREATE FUNCTION shop_reports.delay_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.row_data->>'c0002'='queue' THEN PERFORM pg_sleep(0.2); END IF; RETURN NEW; END $$;CREATE TRIGGER fixture_delay BEFORE INSERT ON shop_reports.data_rows FOR EACH ROW EXECUTE FUNCTION shop_reports.delay_fixture();`
+    `CREATE FUNCTION shop_reports.delay_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."指标数据"->>'指标'='queue' THEN PERFORM pg_sleep(0.2); END IF; RETURN NEW; END $$;CREATE TRIGGER fixture_delay BEFORE INSERT ON shop_reports."报表明细" FOR EACH ROW EXECUTE FUNCTION shop_reports.delay_fixture();`
   )
   await startApp()
   await waitFor(async () => {
@@ -435,7 +435,7 @@ try {
   assert.equal(
     (
       await pool.query(
-        'SELECT 1 FROM shop_reports.report_partitions WHERE import_id=ANY($1::uuid[])',
+        'SELECT 1 FROM shop_reports."报表日期索引" WHERE "导入编号"=ANY($1::uuid[])',
         [completed.shops.flatMap((shop) => shop.tasks.map((task) => task.id))]
       )
     ).rowCount,
@@ -444,7 +444,7 @@ try {
   assert.equal(
     (
       await pool.query(
-        'SELECT count(*)::int AS count FROM shop_reports.imports WHERE batch_id=$1',
+        'SELECT count(*)::int AS count FROM shop_reports."报表导入" WHERE "批次编号"=$1',
         [batch.id]
       )
     ).rows[0].count,
@@ -588,11 +588,11 @@ try {
   await screenshot('client-device-change')
   const request = (
     await pool.query(
-      "SELECT * FROM server_app.device_changes WHERE account_id=$1 AND status='pending'",
+      'SELECT * FROM server_app."换机申请" WHERE "账号编号"=$1 AND "状态"=\'pending\'',
       [owner.id]
     )
   ).rows[0]
-  const actor = (await pool.query("SELECT * FROM server_app.accounts WHERE role='admin'")).rows[0]
+  const actor = (await pool.query('SELECT * FROM server_app."账号" WHERE "角色"=\'admin\'')).rows[0]
   await reviewDeviceChange(pool, actor, request.id, true, 'verified')
   assert.equal((await api('pollDeviceChange')).changeStatus, 'approved')
   assert.equal((await api('login', 'owner', password)).status, 'authenticated')

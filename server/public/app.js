@@ -222,9 +222,7 @@ async function loadReports() {
               'preview',
               data.headers,
               data.rows.map((row) =>
-                data.headers.map(
-                  (_header, index) => row['c' + String(index + 1).padStart(4, '0')] ?? ''
-                )
+                data.headers.map((_header, index) => row[data.columnKeys[index]] ?? '')
               )
             )
           }
