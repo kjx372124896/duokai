@@ -32,7 +32,7 @@ const api: DesktopApi = {
   },
 
   getCollectionState: () => ipcRenderer.invoke('reports:state'),
-  startCollection: (date) => ipcRenderer.invoke('reports:start', date),
+  startCollection: (range) => ipcRenderer.invoke('reports:start', range),
   retryCollection: (id, recreate = false) => ipcRenderer.invoke('reports:retry', id, recreate),
   stopCollection: () => ipcRenderer.invoke('reports:stop'),
   checkReportDatabase: () => ipcRenderer.invoke('reports:database'),

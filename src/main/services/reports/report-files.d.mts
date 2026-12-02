@@ -6,7 +6,8 @@ export function reportStoreNames(
 export function reportFileName(
   storeName: string,
   reportDate: string,
-  reportType: ReportType
+  reportType: ReportType,
+  endDate?: string
 ): string
 export function checkpointDirectory(reportRoot: string): string
 export function readReportCsv(artifact: ReportArtifact, reportRoot: string): Promise<Buffer>

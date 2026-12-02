@@ -169,8 +169,14 @@ function validateDate(value: unknown): asserts value is string {
   if (value >= today) throw new Error('请选择昨日或更早的完整日期。')
 }
 
-export async function startCollection(reportDate: unknown): Promise<CollectionBatch> {
-  validateDate(reportDate)
+export async function startCollection(range: unknown): Promise<CollectionBatch> {
+  const startDate =
+    typeof range === 'string' ? range : (range as { startDate?: unknown } | null)?.startDate
+  const endDate =
+    typeof range === 'string' ? range : (range as { endDate?: unknown } | null)?.endDate
+  validateDate(startDate)
+  validateDate(endDate)
+  if (startDate > endDate) throw new Error('开始日期不能晚于结束日期。')
   initializeCollections()
   const stores = listStores()
   if (!stores.length) throw new Error('请先新增店铺并登录千牛。')
@@ -182,9 +188,20 @@ export async function startCollection(reportDate: unknown): Promise<CollectionBa
     await flushStoreChanges()
     batch = await serverRequest<CollectionBatch>('POST', '/api/client/batches', {
       id: randomUUID(),
-      reportDate,
+      reportDate: startDate,
+      startDate,
+      endDate,
       storeIds: stores.map((store) => store.id)
     })
+    if (
+      (batch.startDate ?? batch.reportDate) !== startDate ||
+      (batch.endDate ?? batch.reportDate) !== endDate
+    ) {
+      batch.status = 'cancelled'
+      batch.stopRequested = true
+      await checkpointServer(batch).catch(() => undefined)
+      throw new Error('服务端尚未支持所选日期范围，请更新服务端后重试。')
+    }
   } finally {
     starting = false
   }
@@ -293,6 +310,8 @@ async function executeBatch(batch: CollectionBatch): Promise<void> {
           batchId: batch.id,
           requestedAt: batch.createdAt,
           reportDate: batch.reportDate,
+          startDate: batch.startDate ?? batch.reportDate,
+          endDate: batch.endDate ?? batch.reportDate,
           shop,
           port,
           expectedMemberId: account?.member_id,

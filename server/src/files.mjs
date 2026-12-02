@@ -32,9 +32,11 @@ export function reportStoreNames(shops) {
   return names
 }
 
-export function reportFileName(storeName, reportDate, reportType) {
+export function reportFileName(storeName, reportDate, reportType, endDate = reportDate) {
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(reportDate) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(endDate) ||
+    reportDate > endDate ||
     !['product', 'content', 'site_cost_ratio'].includes(reportType)
   )
     throw new Error('Invalid report file identity')
@@ -42,6 +44,7 @@ export function reportFileName(storeName, reportDate, reportType) {
     safeStoreName(storeName) +
     '_' +
     reportDate +
+    (endDate === reportDate ? '' : '_至_' + endDate) +
     '_' +
     { product: '商品报表', content: '内容报表', site_cost_ratio: '全站费比模式报表' }[reportType] +
     '.csv'

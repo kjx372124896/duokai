@@ -82,7 +82,9 @@ export interface DesktopApi {
   onAuthChanged: (handler: (state: import('./auth').AuthState) => void) => () => void
 
   getCollectionState: () => Promise<import('./reports').CollectionState>
-  startCollection: (reportDate: string) => Promise<import('./reports').CollectionBatch>
+  startCollection: (
+    range: import('./reports').ReportDateRange | string
+  ) => Promise<import('./reports').CollectionBatch>
   retryCollection: (
     batchId: string,
     recreateUncertain?: boolean

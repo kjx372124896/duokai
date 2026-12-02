@@ -1,4 +1,8 @@
 export type ReportType = 'product' | 'content' | 'site_cost_ratio'
+export interface ReportDateRange {
+  startDate: string
+  endDate: string
+}
 export type ReportTaskStatus =
   'pending' | 'creating' | 'created' | 'downloaded' | 'imported' | 'failed' | 'cancelled'
 export interface ReportArtifact {
@@ -33,6 +37,8 @@ export interface CollectionShop {
 export interface CollectionBatch {
   id: string
   reportDate: string
+  startDate?: string
+  endDate?: string
   createdAt: string
   updatedAt: string
   status: 'running' | 'completed' | 'partial' | 'failed' | 'cancelled' | 'interrupted'
@@ -51,6 +57,8 @@ export interface WorkerInput {
   batchId: string
   requestedAt: string
   reportDate: string
+  startDate?: string
+  endDate?: string
   shop: CollectionShop
   port?: number
   expectedMemberId?: string

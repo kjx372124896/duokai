@@ -377,8 +377,11 @@ try {
   }
   const batch = await createBatch(pool, ctx, {
     reportDate: '2026-11-29',
+    startDate: '2026-11-29',
+    endDate: '2026-11-30',
     storeIds: stores.map((s) => s.id)
   })
+  const rangeFixture = Buffer.from('日期,指标\n2026-11-29,queue\n2026-11-30,queue\n')
   const reportRoot = path.join(appData, 'accounts', owner.id, 'reports')
   await mkdir(reportRoot, { recursive: true })
   const pendingRoot = path.join(path.dirname(reportRoot), 'report-checkpoints')
@@ -388,12 +391,12 @@ try {
       task.status = 'downloaded'
       task.artifact = {
         csvPath: path.join(pendingRoot, task.id + '.csv'),
-        csvSha256: createHash('sha256').update(csvFixture).digest('hex'),
+        csvSha256: createHash('sha256').update(rangeFixture).digest('hex'),
         encoding: 'UTF-8',
         columns: 2,
-        rows: 1
+        rows: 2
       }
-      await writeFile(task.artifact.csvPath, csvFixture)
+      await writeFile(task.artifact.csvPath, rangeFixture)
     }
   await updateBatch(pool, ctx, batch.id, batch)
   const db = new DatabaseSync(path.join(appData, 'shop-multi-open.sqlite'))
@@ -426,6 +429,18 @@ try {
   })
   const completed = state.batches.find((b) => b.id === batch.id)
   assert.equal(completed.status, 'completed', JSON.stringify(completed))
+  assert.equal(completed.startDate, '2026-11-29')
+  assert.equal(completed.endDate, '2026-11-30')
+  assert.ok(completed.shops.every((shop) => shop.tasks.every((task) => task.rowCount === 2)))
+  assert.equal(
+    (
+      await pool.query(
+        'SELECT 1 FROM shop_reports.report_partitions WHERE import_id=ANY($1::uuid[])',
+        [completed.shops.flatMap((shop) => shop.tasks.map((task) => task.id))]
+      )
+    ).rowCount,
+    12
+  )
   assert.equal(
     (
       await pool.query(
@@ -440,7 +455,7 @@ try {
     stores
       .flatMap((s) =>
         ['product', 'content', 'site_cost_ratio'].map((t) =>
-          reportFileName(s.storeName, '2026-11-29', t)
+          reportFileName(s.storeName, '2026-11-29', t, '2026-11-30')
         )
       )
       .sort()
@@ -492,7 +507,12 @@ try {
     const page = await connect(targets.find((t) => t.url === fixtureUrl).webSocketDebuggerUrl)
     await evaluate(page, `document.cookie='report-fixture=session; Path=/'`)
     page.socket.close()
-    await api('startCollection', '2026-11-29')
+    const rangeBatch = await api('startCollection', {
+      startDate: '2026-11-28',
+      endDate: '2026-11-29'
+    })
+    assert.equal(rangeBatch.startDate, '2026-11-28')
+    assert.equal(rangeBatch.endDate, '2026-11-29')
     await assert.rejects(api('launchStore', store.id))
     const background = await waitFor(async () => {
       const runtime = (await api('getRuntimeStates')).find((s) => s.storeId === store.id)

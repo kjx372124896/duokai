@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import DateRangePicker from './components/DateRangePicker'
 import type {
   CollectionState,
   CollectionBatch,
@@ -44,7 +45,10 @@ function yesterday(): string {
 export default function Reports(): React.JSX.Element {
   const [state, setState] = useState<CollectionState>({ active: false, batches: [] })
   const [database, setDatabase] = useState<ReportDatabaseStatus | null>(null)
-  const [reportDate, setReportDate] = useState(yesterday)
+  const [dateRange, setDateRange] = useState(() => ({
+    startDate: yesterday(),
+    endDate: yesterday()
+  }))
   const [selectedId, setSelectedId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -126,23 +130,24 @@ export default function Reports(): React.JSX.Element {
       </div>
       <div className="collection-card">
         <div className="collection-controls">
-          <div className="form-field">
-            <label htmlFor="report-date">报表日期 · 北京时间</label>
-            <input
-              id="report-date"
-              type="date"
-              max={yesterday()}
-              value={reportDate}
-              disabled={state.active || busy}
-              onChange={(event) => setReportDate(event.target.value)}
-            />
-          </div>
+          <DateRangePicker
+            value={dateRange}
+            max={yesterday()}
+            disabled={state.active || busy}
+            onChange={setDateRange}
+          />
           <button
             className="primary-button"
-            disabled={state.active || busy || !reportDate || !database?.connected}
+            disabled={
+              state.active ||
+              busy ||
+              !dateRange.startDate ||
+              !dateRange.endDate ||
+              !database?.connected
+            }
             onClick={() =>
               void operate(async () => {
-                const batch = await window.shopApi.startCollection(reportDate)
+                const batch = await window.shopApi.startCollection(dateRange)
                 setSelectedId(batch.id)
               })
             }
@@ -201,8 +206,8 @@ export default function Reports(): React.JSX.Element {
           >
             {state.batches.map((batch) => (
               <option key={batch.id} value={batch.id}>
-                {batch.reportDate} · {new Date(batch.createdAt).toLocaleString('zh-CN')} ·{' '}
-                {batchLabels[batch.status]}
+                {batch.startDate ?? batch.reportDate} 至 {batch.endDate ?? batch.reportDate} ·{' '}
+                {new Date(batch.createdAt).toLocaleString('zh-CN')} · {batchLabels[batch.status]}
               </option>
             ))}
           </select>
@@ -317,7 +322,7 @@ export default function Reports(): React.JSX.Element {
       ) : (
         <div className="collection-card empty-state">
           <strong>还没有采集记录</strong>
-          <span>选择日期后，点击“全部店铺后台采集”开始。</span>
+          <span>选择起止日期后，点击“全部店铺后台采集”开始。</span>
         </div>
       )}
     </section>

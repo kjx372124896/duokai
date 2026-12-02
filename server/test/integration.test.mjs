@@ -403,8 +403,126 @@ test('site cost ratio imports independently, resumes, and supports zero-row over
   )
   await finishBatch(owner, next)
 })
+test('date ranges validate, persist, import by day and overwrite overlapping partitions atomically', async () => {
+  for (const range of [
+    { startDate: '2026-01-04', endDate: '2026-01-02' },
+    { startDate: '2026-02-30', endDate: '2026-03-01' },
+    { startDate: '2026-01-02' },
+    { startDate: '2026-01-02', endDate: '9999-01-01' }
+  ]) {
+    assert.equal(
+      (await send('/api/client/batches', { ...range, storeIds: [storeId] }, { client: owner }))
+        .status,
+      400
+    )
+  }
+  const input = {
+    id: randomUUID(),
+    startDate: '2026-01-02',
+    endDate: '2026-01-04',
+    storeIds: [storeId]
+  }
+  const a = await success('/api/client/batches', input, { client: owner })
+  assert.equal(a.startDate, input.startDate)
+  assert.equal(a.endDate, input.endDate)
+  assert.equal((await success('/api/client/batches', input, { client: owner })).id, a.id)
+  assert.equal(
+    (await send('/api/client/batches', { ...input, endDate: '2026-01-03' }, { client: owner }))
+      .status,
+    409
+  )
+  assert.equal(
+    (
+      await send(
+        '/api/client/batches/' + a.id + '/checkpoint',
+        { ...a, endDate: '2026-01-03' },
+        { client: owner }
+      )
+    ).status,
+    409
+  )
+  const route = (b, type = 'product') =>
+    '/api/client/batches/' +
+    b.id +
+    '/tasks/' +
+    b.shops[0].tasks.find((t) => t.reportType === type).id +
+    '/csv'
+  const header = '日期,推广ID,计划ID,消耗\r\n'
+  const bytes = Buffer.from(
+    header + '2026-01-02,100,200,1\r\n2026-01-03,100,200,2\r\n2026-01-04,100,200,3\r\n'
+  )
+  assert.equal(
+    (await send(route(a), Buffer.from(header + '2026-01-05,100,200,9\r\n'), { client: owner }))
+      .status,
+    400
+  )
+  assert.equal((await success(route(a), bytes, { client: owner })).rowCount, 3)
+  assert.equal((await success(route(a), bytes, { client: owner })).skipped, true)
+  const file = path.join(
+    temp,
+    'reports',
+    owner.user.id,
+    '测试店铺_2026-01-02_至_2026-01-04_商品报表.csv'
+  )
+  assert.equal(await readFile(file, 'utf8'), bytes.toString())
+  await finishBatch(owner, a)
+
+  const b = await success(
+    '/api/client/batches',
+    { ...input, id: randomUUID(), endDate: '2026-01-03' },
+    { client: owner }
+  )
+  const replacement = Buffer.from(header + '2026-01-02,100,200,8\r\n')
+  await success(route(b), replacement, { client: owner })
+  await success(route(b, 'content'), replacement, { client: owner })
+  const rows = (
+    await pool.query(
+      "SELECT report_date,row_data FROM shop_reports.data_rows WHERE store_id=$1 AND report_type='product' ORDER BY report_date",
+      [storeId]
+    )
+  ).rows
+  assert.deepEqual(
+    rows.map((r) => r.report_date),
+    ['2026-01-02', '2026-01-04']
+  )
+  assert.equal(rows[0].row_data.c0004, '8')
+  await finishBatch(owner, b)
+
+  const resumed = await success('/api/client/batches/' + a.id + '/resume', {}, { client: owner })
+  assert.equal(resumed.endDate, '2026-01-04')
+  assert.equal((await success(route(a), bytes, { client: owner })).current, false)
+  assert.equal(
+    (await send(route(a, 'content'), bytes, { client: owner })).value.error.code,
+    'NEWER_REPORT_EXISTS'
+  )
+  await finishBatch(owner, resumed)
+
+  const c = await success('/api/client/batches', { ...input, id: randomUUID() }, { client: owner })
+  assert.equal((await success(route(c), Buffer.from(header), { client: owner })).rowCount, 0)
+  assert.equal(
+    (
+      await pool.query(
+        "SELECT 1 FROM shop_reports.data_rows WHERE store_id=$1 AND report_type='product'",
+        [storeId]
+      )
+    ).rowCount,
+    0
+  )
+  assert.equal(
+    (
+      await pool.query('SELECT 1 FROM shop_reports.report_partitions WHERE import_id=$1', [
+        c.shops[0].tasks[0].id
+      ])
+    ).rowCount,
+    3
+  )
+  await finishBatch(owner, c)
+})
+
 test('historical two-report checkpoints remain valid and cannot gain unrequested tasks', async () => {
   const b = await newBatch(owner, storeId)
+  delete b.startDate
+  delete b.endDate
   b.shops[0].tasks = b.shops[0].tasks.filter((task) => task.reportType !== 'site_cost_ratio')
   await pool.query('UPDATE server_app.batches SET payload=$2::jsonb WHERE id=$1', [
     b.id,

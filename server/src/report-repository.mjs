@@ -128,22 +128,49 @@ export async function replaceReport(pool, input) {
   if (!['product', 'content', 'site_cost_ratio'].includes(reportType))
     throw new Error('Invalid report type.')
   parseReportDate(reportDate)
+  const startDate = config?.startDate ?? reportDate
+  const endDate = config?.endDate ?? reportDate
+  if (
+    parseReportDate(startDate) !== startDate ||
+    parseReportDate(endDate) !== endDate ||
+    startDate > endDate ||
+    reportDate !== startDate
+  )
+    throw Object.assign(new Error('Invalid report date range'), {
+      code: 'INVALID_REPORT_DATE',
+      status: 400
+    })
+  const dates = []
+  for (
+    const date = new Date(startDate + 'T00:00:00Z');
+    date.toISOString().slice(0, 10) <= endDate;
+    date.setUTCDate(date.getUTCDate() + 1)
+  )
+    dates.push(date.toISOString().slice(0, 10))
   let parsed
   try {
     parsed = parseCsvBuffer(csvBuffer)
     buildReportSchemaDefinition(reportType, parsed.headers)
-    if (parsed.rows.some((row) => parseReportDate(row[0]) !== reportDate))
+    if (
+      parsed.rows.some((row) => {
+        const date = parseReportDate(row[0])
+        return date < startDate || date > endDate
+      })
+    )
       throw new Error('date mismatch')
   } catch {
     throw Object.assign(new Error('Invalid CSV data'), { code: 'REPORT_INVALID_CSV', status: 400 })
   }
   const schema = buildReportSchemaDefinition(reportType, parsed.headers)
   const client = await pool.connect()
-  const partitionKey = [storeId, reportType, reportDate].join(':')
-  let locked = false
+  const locked = []
   try {
-    await client.query('SELECT pg_advisory_lock(hashtext($1))', [partitionKey])
-    locked = true
+    // Lock dates in ascending order so overlapping ranges publish atomically without deadlocks.
+    for (const date of dates) {
+      const key = [storeId, reportType, date].join(':')
+      await client.query('SELECT pg_advisory_lock(hashtext($1))', [key])
+      locked.push(key)
+    }
     await client.query('BEGIN')
     if (authorize) await authorize(client)
     if (
@@ -156,9 +183,6 @@ export async function replaceReport(pool, input) {
       ).rowCount
     )
       throw Object.assign(new Error('Store unavailable'), { code: 'STORE_NOT_FOUND', status: 404 })
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      [storeId, reportType, reportDate].join(':')
-    ])
     const existing = await client.query(
       'SELECT id,row_count,files FROM shop_reports.imports WHERE id=$1 AND account_id=$2 AND store_id=$3',
       [taskId, accountId, storeId]
@@ -177,15 +201,16 @@ export async function replaceReport(pool, input) {
         [taskId]
       )
       await client.query('COMMIT')
-      if (current.rowCount && onCurrent) await onCurrent()
-      return { rowCount: existing.rows[0].row_count, skipped: true, current: current.rowCount > 0 }
+      const allCurrent = current.rowCount === dates.length
+      if (allCurrent && onCurrent) await onCurrent()
+      return { rowCount: existing.rows[0].row_count, skipped: true, current: allCurrent }
     }
     const latest = await client.query(
       `SELECT i.requested_at FROM shop_reports.report_partitions p
-      JOIN shop_reports.imports i ON i.id=p.import_id WHERE p.store_id=$1 AND p.report_type=$2 AND p.report_date=$3`,
-      [storeId, reportType, reportDate]
+      JOIN shop_reports.imports i ON i.id=p.import_id WHERE p.store_id=$1 AND p.report_type=$2 AND p.report_date BETWEEN $3 AND $4`,
+      [storeId, reportType, startDate, endDate]
     )
-    if (latest.rowCount && new Date(latest.rows[0].requested_at) > new Date(requestedAt)) {
+    if (latest.rows.some((row) => new Date(row.requested_at) > new Date(requestedAt))) {
       throw Object.assign(new Error('已有更新批次的数据，请重新采集。'), {
         code: 'NEWER_REPORT_EXISTS',
         status: 409
@@ -213,8 +238,8 @@ export async function replaceReport(pool, input) {
       ]
     )
     await client.query(
-      'DELETE FROM shop_reports.data_rows WHERE store_id=$1 AND report_type=$2 AND report_date=$3',
-      [storeId, reportType, reportDate]
+      'DELETE FROM shop_reports.data_rows WHERE store_id=$1 AND report_type=$2 AND report_date BETWEEN $3 AND $4',
+      [storeId, reportType, startDate, endDate]
     )
     for (let offset = 0; offset < parsed.rows.length; offset += 250) {
       const values = []
@@ -223,7 +248,7 @@ export async function replaceReport(pool, input) {
         values.push(
           storeId,
           reportType,
-          reportDate,
+          parseReportDate(row[0]),
           offset + index + 1,
           taskId,
           JSON.stringify(mapReportRow(schema, row))
@@ -239,9 +264,10 @@ export async function replaceReport(pool, input) {
       )
     }
     await client.query(
-      `INSERT INTO shop_reports.report_partitions VALUES($1,$2,$3,$4)
+      `INSERT INTO shop_reports.report_partitions(store_id,report_type,report_date,import_id)
+      SELECT $1,$2,date,$4 FROM unnest($3::date[]) AS date
       ON CONFLICT(store_id,report_type,report_date) DO UPDATE SET import_id=EXCLUDED.import_id`,
-      [storeId, reportType, reportDate, taskId]
+      [storeId, reportType, dates, taskId]
     )
     await client.query('COMMIT')
     if (onCurrent) await onCurrent()
@@ -250,8 +276,8 @@ export async function replaceReport(pool, input) {
     await client.query('ROLLBACK').catch(() => {})
     throw error
   } finally {
-    if (locked)
-      await client.query('SELECT pg_advisory_unlock(hashtext($1))', [partitionKey]).catch(() => {})
+    for (const key of locked.reverse())
+      await client.query('SELECT pg_advisory_unlock(hashtext($1))', [key]).catch(() => {})
     client.release()
   }
 }

@@ -145,7 +145,10 @@ export async function listBatches(pool, ctx) {
   ).rows.map((row) => row.payload)
 }
 export async function createBatch(pool, ctx, input) {
-  const date = reportDate(input.reportDate)
+  const date = reportDate(input.startDate ?? input.reportDate)
+  const endDate = reportDate(input.endDate ?? input.reportDate)
+  if (date > endDate || (input.reportDate !== undefined && input.reportDate !== date))
+    fail('INVALID_REPORT_DATE')
   const id = uuid(input.id || randomUUID())
   if (!Array.isArray(input.storeIds) || !input.storeIds.length || input.storeIds.length > 500)
     fail('INVALID_STORES')
@@ -161,7 +164,8 @@ export async function createBatch(pool, ctx, input) {
     ).rows[0]
     if (old) {
       if (
-        old.payload.reportDate !== date ||
+        (old.payload.startDate ?? old.payload.reportDate) !== date ||
+        (old.payload.endDate ?? old.payload.reportDate) !== endDate ||
         JSON.stringify(old.payload.shops.map((shop) => shop.storeId)) !== JSON.stringify(ids)
       )
         fail('BATCH_CONFIG_MISMATCH', 409)
@@ -188,6 +192,8 @@ export async function createBatch(pool, ctx, input) {
     const batch = {
       id,
       reportDate: date,
+      startDate: date,
+      endDate,
       createdAt: now,
       updatedAt: now,
       status: 'running',
@@ -301,6 +307,8 @@ export async function updateBatch(pool, ctx, id, input) {
       !Array.isArray(input.shops) ||
       input.shops.length !== batch.shops.length ||
       input.reportDate !== batch.reportDate ||
+      (input.startDate ?? input.reportDate) !== (batch.startDate ?? batch.reportDate) ||
+      (input.endDate ?? input.reportDate) !== (batch.endDate ?? batch.reportDate) ||
       !batchStates.has(input.status)
     )
       fail('BATCH_CONFIG_MISMATCH', 409)
@@ -378,7 +386,12 @@ export async function uploadReport(pool, ctx, batchId, taskId, bytes, storageRoo
   const task = shop?.tasks.find((value) => value.id === taskId)
   if (!task) fail('TASK_NOT_FOUND', 404)
   const names = reportStoreNames(batch.shops)
-  const fileName = reportFileName(names.get(shop.storeId), batch.reportDate, task.reportType)
+  const fileName = reportFileName(
+    names.get(shop.storeId),
+    batch.startDate ?? batch.reportDate,
+    task.reportType,
+    batch.endDate ?? batch.reportDate
+  )
   const directory = path.join(storageRoot, 'reports', ctx.accountId)
   const stage = path.join(storageRoot, 'uploads')
   await mkdir(stage, { recursive: true })
@@ -395,8 +408,8 @@ export async function uploadReport(pool, ctx, batchId, taskId, bytes, storageRoo
     ]
     const config = {
       reportType: task.reportType,
-      startDate: batch.reportDate,
-      endDate: batch.reportDate,
+      startDate: batch.startDate ?? batch.reportDate,
+      endDate: batch.endDate ?? batch.reportDate,
       splitType: 'day',
       unifyType: task.reportType === 'site_cost_ratio' ? 'real_whole_site' : 'zhai',
       effectEqual: 15,

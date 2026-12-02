@@ -170,7 +170,7 @@ export function registerIpcHandlers(): void {
   handle('chrome:runtime-states', () => getRuntimeStates())
   handle('logs:list', () => listLaunchHistory())
   handle('reports:state', () => getCollectionState())
-  handle('reports:start', (_event, reportDate: unknown) => startCollection(reportDate))
+  handle('reports:start', (_event, range: unknown) => startCollection(range))
   handle('reports:retry', (_event, id: unknown, recreate: unknown) => retryCollection(id, recreate))
   ipcMain.handle('reports:stop', () => stopCollection())
   handle('reports:database', () => checkReportDatabase())

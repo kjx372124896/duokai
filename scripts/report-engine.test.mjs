@@ -111,3 +111,12 @@ test('client and server give the new report a distinct filename', () => {
   assert.equal(new Set(names).size, 3)
   assert.equal(names[2], '测试店铺_2026-11-26_全站费比模式报表.csv')
 })
+
+test('range filenames include both dates and remain identical on client and server', () => {
+  for (const type of ['product', 'content', 'site_cost_ratio']) {
+    const name = reportFileName('测试店铺', '2026-11-25', type, '2026-12-01')
+    assert.match(name, /2026-11-25_至_2026-12-01/)
+    assert.equal(serverReportFileName('测试店铺', '2026-11-25', type, '2026-12-01'), name)
+    assert.throws(() => reportFileName('测试店铺', '2026-12-01', type, '2026-11-25'))
+  }
+})

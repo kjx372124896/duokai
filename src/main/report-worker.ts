@@ -73,8 +73,8 @@ async function run(input: WorkerInput): Promise<void> {
         task.message = undefined
         const config = {
           reportType: task.reportType,
-          startDate: input.reportDate,
-          endDate: input.reportDate,
+          startDate: input.startDate ?? input.reportDate,
+          endDate: input.endDate ?? input.reportDate,
           splitType: 'day',
           unifyType: task.reportType === 'site_cost_ratio' ? 'real_whole_site' : 'zhai',
           effectEqual: 15,
@@ -143,8 +143,9 @@ async function run(input: WorkerInput): Promise<void> {
         const csvBuffer = await readReportCsv(artifact, input.outputDirectory)
         const fileName = reportFileName(
           input.fileStoreName ?? input.shop.storeName,
-          input.reportDate,
-          task.reportType
+          input.startDate ?? input.reportDate,
+          task.reportType,
+          input.endDate ?? input.reportDate
         )
         const imported = (await rpc('upload', { task })) as { rowCount: number; current: boolean }
         let publishedPath = path.join(input.outputDirectory, fileName)
