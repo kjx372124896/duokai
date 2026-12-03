@@ -52,16 +52,11 @@ button:disabled {
   padding: 0 9px 39px;
 }
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 38px;
   height: 38px;
-  border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(145deg, #5b8df6, #3d6cce);
-  font-size: 20px;
-  font-weight: 800;
-  box-shadow: 0 7px 18px #315eb055;
+  flex: 0 0 38px;
+  object-fit: contain;
 }
 .brand strong {
   display: block;
@@ -1173,15 +1168,10 @@ h1 {
   box-shadow: 0 18px 60px #203f6e12;
 }
 .login-brand {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  background: #3467db;
-  color: white;
-  border-radius: 13px;
-  font-size: 24px;
-  font-weight: 700;
+  display: block;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
   margin-bottom: 26px;
 }
 .login-card h1 {
@@ -1246,30 +1236,63 @@ h1 {
   border-top: 1px solid #e6ebf4;
   padding-top: 20px;
 }
-/* Available before sign-in so clients can recover from server/API changes. */
-.update-panel {
-  position: fixed;
-  right: 24px;
-  bottom: 20px;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  max-width: min(620px, calc(100vw - 48px));
-  padding: 12px 16px;
-  border: 1px solid #dfe7f3;
+.nav-update-badge {
+  flex-shrink: 0;
+  font-size: 9px;
+  padding: 3px 6px;
+}
+.nav-update-badge.has-update {
+  color: #fff;
+  background: #3d70cf;
+}
+.updates-card {
+  max-width: 760px;
+  margin-bottom: 18px;
+  padding: 26px;
+  border: 1px solid #e3eaf3;
   border-radius: 12px;
   background: #fff;
-  box-shadow: 0 6px 30px #142e4c15;
+}
+.updates-product {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.updates-product img {
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.updates-product h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  color: #253a58;
+}
+.updates-product > div > span {
   font-size: 12px;
+  color: #8190a8;
+}
+.updates-version {
+  margin-left: auto;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #eef4ff;
+  color: #3d70cf;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .update-copy {
   display: grid;
-  gap: 5px;
-  min-width: 160px;
+  gap: 9px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #f5f8fd;
+  font-size: 12px;
+  line-height: 1.7;
 }
 .update-copy strong {
-  color: #253a58;
+  color: #3b5375;
+  font-weight: 500;
 }
 .update-copy span,
 .update-copy small {
@@ -1277,27 +1300,113 @@ h1 {
 }
 .update-copy progress {
   width: 100%;
-  height: 6px;
+  height: 8px;
   accent-color: #3972dd;
 }
 .update-actions {
   display: flex;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 20px;
 }
-.update-panel button {
-  white-space: nowrap;
-}
-.update-idle,
-.update-current,
-.update-disabled {
-  box-shadow: none;
-  padding: 8px 12px;
-}
-.update-idle .update-copy span,
-.update-current .update-copy span,
-.update-disabled .update-copy span {
+.update-actions:empty {
   display: none;
 }
-.update-error {
-  border-color: #efd8bb;
+.updates-prompt-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #3b5375;
+  font-size: 13px;
+  cursor: pointer;
+}
+.updates-prompt-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #4275d1;
+}
+.updates-preferences p,
+.updates-help {
+  color: #8190a8;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.updates-preferences p {
+  margin: 12px 0 0;
+}
+.updates-help {
+  max-width: 760px;
+}
+.update-notification {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: min(520px, calc(100vw - 48px));
+  padding: 20px 42px 20px 20px;
+  border: 1px solid #dfe7f3;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 30px #142e4c15;
+  font-size: 12px;
+}
+.update-notification-copy {
+  display: grid;
+  gap: 5px;
+  line-height: 1.7;
+}
+.update-notification-copy strong {
+  color: #253a58;
+}
+.update-notification-copy span {
+  color: #677c98;
+}
+.update-notification button {
+  white-space: nowrap;
+}
+.update-notification-close {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 25px;
+  height: 25px;
+  border: 0;
+  border-radius: 5px;
+  color: #8190a8;
+  background: transparent;
+  font-size: 20px;
+}
+.update-notification-close:hover {
+  background: #f0f4fa;
+  color: #3b5375;
+}
+.login-shell {
+  height: 100vh;
+  overflow: auto;
+  align-items: safe center;
+}
+.login-update-link {
+  justify-self: start;
+  padding: 5px 0;
+  border: 0;
+  color: #4275d1;
+  background: transparent;
+  font-size: 12px;
+  text-align: left;
+}
+.login-update-link:hover {
+  text-decoration: underline;
+}
+.login-updates-shell {
+  place-items: start center;
+}
+.login-updates-card {
+  width: min(760px, 100%);
+}
+.login-updates-card .updates-page {
+  padding: 24px 0 0;
+  overflow: visible;
 }

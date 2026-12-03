@@ -19,11 +19,14 @@ files:
 asarUnpack:
   - resources/**
 win:
+  icon: build/shop-logo.ico
   executableName: shop-multi-open
   target:
     - target: nsis
       arch: [x64]
 nsis:
+  installerIcon: build/shop-logo.ico
+  uninstallerIcon: build/shop-logo.ico
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}

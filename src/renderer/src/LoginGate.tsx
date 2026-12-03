@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { AuthState } from '../../shared/auth'
 import App from './App'
+import shopLogo from './assets/shop-logo.png'
+import UpdatePanel from './UpdatePanel'
+import { useUpdates } from './updates-context'
 
 export default function LoginGate(): React.JSX.Element {
+  const { state: updateState, pageOpen, openPage, closePage } = useUpdates()
   const [state, setState] = useState<AuthState | null>(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -60,10 +64,21 @@ export default function LoginGate(): React.JSX.Element {
   }
   if (state?.status === 'authenticated' && !busy)
     return <App user={state.user!} onLogout={() => void action(() => window.shopApi.logout())} />
+  if (pageOpen)
+    return (
+      <main className="login-shell login-updates-shell">
+        <div className="login-updates-card">
+          <button className="secondary-button" onClick={closePage}>
+            返回登录
+          </button>
+          <UpdatePanel />
+        </div>
+      </main>
+    )
   return (
     <main className="login-shell">
       <section className="login-card">
-        <div className="login-brand">店</div>
+        <img className="login-brand" src={shopLogo} alt="" />
         <div className="eyebrow">SHOP WORKSPACE</div>
         <h1>{state?.status === 'offline' ? '连接已暂停' : '登录店铺多开'}</h1>
         <p>
@@ -155,6 +170,9 @@ export default function LoginGate(): React.JSX.Element {
           <span>当前设备：{state?.deviceLabel || '正在读取…'}</span>
           <span>服务地址：{state?.serverUrl || '正在读取…'}</span>
           <span>首次登录会绑定此电脑，换机需管理员审批。</span>
+          <button className="login-update-link" aria-label="客户端更新" onClick={openPage}>
+            客户端更新{updateState ? ' · v' + updateState.currentVersion : ''}
+          </button>
         </div>
       </section>
     </main>

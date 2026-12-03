@@ -13,13 +13,17 @@ import type {
 import LaunchHistory from './LaunchHistory'
 import type { ClientUser } from '../../shared/auth'
 import Reports from './Reports'
+import UpdatePanel from './UpdatePanel'
+import { useUpdates, updateBadge } from './updates-context'
+import shopLogo from './assets/shop-logo.png'
 import { DEFAULT_START_URL, STORE_PLATFORM, STORE_PLATFORM_LABEL } from '../../shared/constants'
 
 const viewLabels = {
   stores: '店铺管理',
   reports: '报表采集',
   settings: '系统设置',
-  history: '运行日志'
+  history: '运行日志',
+  updates: '客户端更新'
 }
 type View = keyof typeof viewLabels
 
@@ -42,7 +46,16 @@ function errorMessage(error: unknown): string {
 }
 
 function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): React.JSX.Element {
-  const [view, setView] = useState<View>('stores')
+  const [section, setSection] = useState<Exclude<View, 'updates'>>('stores')
+  const { state: updateState, pageOpen, openPage, closePage } = useUpdates()
+  const view: View = pageOpen ? 'updates' : section
+  function setView(next: View): void {
+    if (next === 'updates') openPage()
+    else {
+      closePage()
+      setSection(next)
+    }
+  }
   const [stores, setStores] = useState<StoreRecord[]>([])
   const [runtime, setRuntime] = useState<Record<string, StoreRuntimeState>>({})
   const [settings, setSettings] = useState<AppSettings>(emptySettings)
@@ -302,7 +315,7 @@ function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): Re
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">店</div>
+          <img className="brand-mark" src={shopLogo} alt="" />
           <div>
             <strong>店铺多开</strong>
             <span>CHROME PROFILE MANAGER</span>
@@ -340,6 +353,27 @@ function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): Re
           </span>{' '}
           运行日志
         </button>
+        <button
+          className={'nav-item ' + (view === 'updates' ? 'active' : '')}
+          aria-label="客户端更新"
+          aria-current={view === 'updates' ? 'page' : undefined}
+          onClick={() => setView('updates')}
+        >
+          <span className="nav-icon" aria-hidden="true">
+            ↻
+          </span>{' '}
+          客户端更新
+          {updateState ? (
+            <span
+              className={
+                'nav-count nav-update-badge ' +
+                (['available', 'downloaded'].includes(updateState.status) ? 'has-update' : '')
+              }
+            >
+              {updateBadge(updateState)}
+            </span>
+          ) : null}
+        </button>
         <div className="sidebar-bottom">
           <div className="sidebar-status">
             <i /> 已连接服务器
@@ -360,7 +394,13 @@ function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): Re
             <span className="chrome-indicator">
               <i /> {chromeInfo.path ? 'Chrome 已就绪' : '未检测到 Chrome'}
             </span>
-            <button className="secondary-button" onClick={onLogout}>
+            <button
+              className="secondary-button"
+              onClick={() => {
+                closePage()
+                onLogout()
+              }}
+            >
               退出 {user.username}
             </button>
           </div>
@@ -628,6 +668,8 @@ function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): Re
           </section>
         ) : view === 'reports' ? (
           <Reports />
+        ) : view === 'updates' ? (
+          <UpdatePanel />
         ) : view === 'history' ? (
           <LaunchHistory />
         ) : (

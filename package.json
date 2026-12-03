@@ -14,6 +14,7 @@
     "db:local:stop": "node ./scripts/local-postgres.mjs stop",
     "test:report-engine": "node --test ./scripts/report-engine.test.mjs",
     "test:updates": "node --test ./scripts/update-controller.test.mjs && pnpm --dir server test:updates",
+    "test:updates-ui": "pnpm build && node ./scripts/update-ui-verify.mjs",
     "test:reports": "pnpm test:report-engine && pnpm build && pnpm test:server && node ./scripts/client-verify.mjs",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",

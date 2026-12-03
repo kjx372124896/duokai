@@ -1,6 +1,7 @@
 import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
+import appIcon from '../../resources/shop-logo.png?asset'
 import { initDatabase } from './database/database'
 import { businessOperationsActive, registerIpcHandlers } from './ipc/handlers'
 import { initializeUpdates } from './services/updates/update-service'
@@ -43,6 +44,7 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#f5f7fb',
+    icon: appIcon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

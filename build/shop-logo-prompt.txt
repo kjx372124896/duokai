@@ -1,0 +1,10 @@
+Generated with the built-in image_gen tool. Purpose: shop-multi-open desktop client logo.
+
+Use case: logo-brand. Asset type: final production Windows desktop app icon for a Chinese desktop application named 店铺多开 (isolated Chrome shop profiles and multi-store report collection). Create ONE distinctive, polished, minimal app logo, no typography. Concept: a bold white storefront / shop awning symbol integrated with two offset window frames to clearly communicate multiple shops and multiple browser windows. Keep the symbol unified, geometric and exceptionally legible at 24px and 32px. Existing app palette: cobalt blue #3467DB, brighter blue #5B8DF6, dark blue #244DB8, white. Shape: a large square badge with smoothly rounded corners, centered and occupying about 90 percent of the square canvas; real transparent pixels outside the badge. Inside the badge use a restrained blue gradient and a strong white geometric symbol with generous visual breathing room. Flat vector-like finish, precise edges, balanced optical weight, original and practical for desktop/taskbar icons. Front facing orthographic. No letters, no Chinese characters, no words, no watermark, no photorealism, no mockup, no grid, no multiple alternatives, no decorative sparkles, no external drop shadow, no tiny intricate details. Deliver a single square high-resolution icon with genuine alpha transparency around its rounded silhouette.
+
+Original PNG: build/shop-logo-source.png
+Windows multi-resolution ICO: build/shop-logo.ico
+512px PNG: build/shop-logo.png and resources/shop-logo.png
+128px renderer PNG: src/renderer/src/assets/shop-logo.png
+Regenerate the deployment sizes without changing the design:
+./scripts/build-logo-icons.ps1 -Source build/shop-logo-source.png

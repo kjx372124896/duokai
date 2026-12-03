@@ -141,6 +141,8 @@ try {
     )
   )
   assert.equal((await evaluate('window.shopApi.getAuthState()')).status, 'signedOut')
+  await evaluate(`document.querySelector('button[aria-label="客户端更新"]').click()`)
+  await wait(() => evaluate(`!!document.querySelector('.updates-page')`))
   const persisted = JSON.parse(
     await readFile(path.join(temporary, 'client', 'client-config.json'), 'utf8')
   )

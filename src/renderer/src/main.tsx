@@ -3,11 +3,14 @@ import './assets/main.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import LoginGate from './LoginGate'
-import UpdatePanel from './UpdatePanel'
+import UpdatesProvider from './UpdatesProvider'
+import UpdateNotification from './UpdateNotification'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LoginGate />
-    <UpdatePanel />
+    <UpdatesProvider>
+      <LoginGate />
+      <UpdateNotification />
+    </UpdatesProvider>
   </StrictMode>
 )
