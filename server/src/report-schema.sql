@@ -14,12 +14,6 @@ CREATE TABLE IF NOT EXISTS shop_reports."报表日期索引" (
   "导入编号" uuid NOT NULL REFERENCES shop_reports."报表导入"("编号"),
   PRIMARY KEY("店铺编号","报表类型","报表日期")
 );
-CREATE TABLE IF NOT EXISTS shop_reports."报表明细" (
-  "店铺编号" uuid NOT NULL, "报表类型" text NOT NULL, "报表日期" date NOT NULL,
-  "行号" integer NOT NULL, "导入编号" uuid NOT NULL REFERENCES shop_reports."报表导入"("编号"), "指标数据" jsonb NOT NULL,
-  PRIMARY KEY("店铺编号","报表类型","报表日期","行号")
-);
-CREATE INDEX IF NOT EXISTS "报表明细日期索引" ON shop_reports."报表明细"("报表日期","店铺编号","报表类型");
 ALTER TABLE shop_reports."报表导入" DROP CONSTRAINT IF EXISTS imports_report_type_check;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='shop_reports."报表导入"'::regclass AND conname='报表类型有效') THEN

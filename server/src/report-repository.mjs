@@ -5,11 +5,13 @@ import { Pool, types } from 'pg'
 import { ChineseDatabaseClient } from './database-names.mjs'
 import { migrateDatabase } from './schema-migration.mjs'
 import { parseCsvBuffer } from './report-core/csv-parser.mjs'
+import { parseReportDate } from './report-core/report-data.mjs'
 import {
-  buildReportSchemaDefinition,
-  mapReportRow,
-  parseReportDate
-} from './report-core/report-data.mjs'
+  businessSchema,
+  businessTable,
+  ensureBusinessColumns,
+  insertBusinessRows
+} from './business-reports.mjs'
 
 // A SQL date has no timezone. Keep it as YYYY-MM-DD in API responses and migrations.
 types.setTypeParser(1082, (value) => value)
@@ -104,7 +106,7 @@ export async function replaceReport(pool, input) {
   let parsed
   try {
     parsed = parseCsvBuffer(csvBuffer)
-    buildReportSchemaDefinition(reportType, parsed.headers)
+    businessSchema(reportType, parsed.headers)
     if (
       parsed.rows.some((row) => {
         const date = parseReportDate(row[0])
@@ -115,7 +117,7 @@ export async function replaceReport(pool, input) {
   } catch {
     throw Object.assign(new Error('Invalid CSV data'), { code: 'REPORT_INVALID_CSV', status: 400 })
   }
-  const schema = buildReportSchemaDefinition(reportType, parsed.headers)
+  const schema = businessSchema(reportType, parsed.headers)
   const client = await pool.connect()
   const locked = []
   try {
@@ -191,32 +193,25 @@ export async function replaceReport(pool, input) {
         accountId
       ]
     )
+    await ensureBusinessColumns(client, reportType, schema)
     await client.query(
-      'DELETE FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=$2 AND "报表日期" BETWEEN $3 AND $4',
-      [storeId, reportType, startDate, endDate]
+      `DELETE FROM ${businessTable(reportType)} WHERE "店铺编号"=$1 AND "日期" BETWEEN $2 AND $3`,
+      [storeId, startDate, endDate]
     )
-    for (let offset = 0; offset < parsed.rows.length; offset += 250) {
-      const values = []
-      const placeholders = parsed.rows.slice(offset, offset + 250).map((row, index) => {
-        const base = values.length
-        values.push(
-          storeId,
-          reportType,
-          parseReportDate(row[0]),
-          offset + index + 1,
-          taskId,
-          JSON.stringify(mapReportRow(schema, row))
-        )
-        return (
-          '(' + Array.from({ length: 6 }, (_, column) => '$' + (base + column + 1)).join(',') + ')'
-        )
-      })
-      await client.query(
-        'INSERT INTO shop_reports."报表明细"("店铺编号","报表类型","报表日期","行号","导入编号","指标数据") VALUES ' +
-          placeholders.join(','),
-        values
-      )
-    }
+    await insertBusinessRows(
+      client,
+      reportType,
+      schema,
+      parsed.rows.map((values, index) => ({ number: index + 1, values })),
+      {
+        id: taskId,
+        batch_id: batchId,
+        store_id: storeId,
+        store_name: storeName,
+        account_id: accountId,
+        requested_at: requestedAt
+      }
+    )
     await client.query(
       `INSERT INTO shop_reports."报表日期索引"("店铺编号","报表类型","报表日期","导入编号")
       SELECT $1,$2,date,$4 FROM unnest($3::date[]) AS date

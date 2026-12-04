@@ -54,9 +54,6 @@ CREATE TABLE IF NOT EXISTS server_app."操作审计" (
 );
 ALTER TABLE shop_reports."报表导入" ADD COLUMN IF NOT EXISTS "账号编号" uuid REFERENCES server_app."账号"("编号");
 CREATE INDEX IF NOT EXISTS imports_owner ON shop_reports."报表导入"("账号编号","导入时间");
-CREATE OR REPLACE VIEW shop_reports."报表数据" AS
-  SELECT r.*, i."店铺名称", i."原始表头", i."表头摘要", i."导入时间", i."账号编号"
-  FROM shop_reports."报表明细" r JOIN shop_reports."报表导入" i ON i."编号"=r."导入编号";
 
 -- Correct historical snapshots written before SQL dates were kept timezone-free.
 UPDATE server_app."采集批次" b SET "任务内容"=jsonb_set(b."任务内容",'{reportDate}',to_jsonb(i."报表日期"::text))

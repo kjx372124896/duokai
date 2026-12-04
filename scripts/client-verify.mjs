@@ -405,8 +405,12 @@ try {
   ).run(batch.id, batch.createdAt, 'running', JSON.stringify(batch), owner.id)
   db.close()
   await pool.query(
-    `CREATE FUNCTION shop_reports.delay_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."指标数据"->>'指标'='queue' THEN PERFORM pg_sleep(0.2); END IF; RETURN NEW; END $$;CREATE TRIGGER fixture_delay BEFORE INSERT ON shop_reports."报表明细" FOR EACH ROW EXECUTE FUNCTION shop_reports.delay_fixture();`
+    `CREATE FUNCTION shop_reports.delay_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."指标"='queue' THEN PERFORM pg_sleep(0.2); END IF; RETURN NEW; END $$;`
   )
+  for (const table of ['商品报表', '内容报表', '全站费比报表'])
+    await pool.query(
+      `CREATE TRIGGER fixture_delay BEFORE INSERT ON shop_reports."${table}" FOR EACH ROW EXECUTE FUNCTION shop_reports.delay_fixture()`
+    )
   await startApp()
   await waitFor(async () => {
     try {

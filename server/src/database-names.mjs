@@ -17,9 +17,7 @@ export const databaseTables = {
   shop_reports: {
     schema_migrations: '结构迁移',
     imports: '报表导入',
-    report_partitions: '报表日期索引',
-    data_rows: '报表明细',
-    report_data: '报表数据'
+    report_partitions: '报表日期索引'
   }
 }
 

@@ -5,6 +5,7 @@ import { fail, hash, text, uuid } from './crypto.mjs'
 import { transaction } from './database.mjs'
 import { guardClient } from './auth.mjs'
 import { replaceReport } from './report-repository.mjs'
+import { businessReportTables, businessTable } from './business-reports.mjs'
 import { publishReportCsv, reportFileName, reportStoreNames } from './files.mjs'
 
 const startUrl = 'https://myseller.taobao.com/'
@@ -504,6 +505,11 @@ export async function assignLegacy(pool, actor, accountId, storageRoot, legacyRo
     await db.query('UPDATE shop_reports."报表导入" SET "账号编号"=$1 WHERE "账号编号" IS NULL', [
       accountId
     ])
+    for (const type of Object.keys(businessReportTables))
+      await db.query(
+        `UPDATE ${businessTable(type)} r SET "账号编号"=$1 FROM shop_reports."报表导入" i WHERE r."导入编号"=i."编号" AND i."账号编号"=$1 AND r."账号编号" IS NULL`,
+        [accountId]
+      )
     const groups = Map.groupBy(imports, (record) => record.batch_id)
     for (const [id, records] of groups) {
       const shops = [...Map.groupBy(records, (record) => record.store_id)].map(

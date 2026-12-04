@@ -30,7 +30,7 @@ import {
 import { audit, transaction } from './database.mjs'
 import { fail, hash, passwordHash, uuid } from './crypto.mjs'
 import { createReleaseMirror } from './update-mirror.mjs'
-import { buildReportSchemaDefinition } from './report-core/report-data.mjs'
+import { readBusinessPreview } from './business-reports.mjs'
 
 const messages = {
   INVALID_CREDENTIALS: '账号或密码错误。',
@@ -276,7 +276,7 @@ export function createApp({
           return ok(
             (
               await pool.query(
-                'SELECT i."编号",i."账号编号",a."用户名",i."店铺编号",i."店铺名称",i."报表类型",i."报表日期",i."行数",i."文件编码",i."导入时间",i."原始表头",i."文件清单" FROM shop_reports."报表导入" i JOIN shop_reports."报表日期索引" p ON p."导入编号"=i."编号" JOIN server_app."账号" a ON a."编号"=i."账号编号" WHERE ($1::uuid IS NULL OR i."账号编号"=$1) ORDER BY i."导入时间" DESC LIMIT 300',
+                'SELECT i."编号",i."账号编号",a."用户名",i."店铺编号",i."店铺名称",i."报表类型",i."报表日期",i."行数",i."文件编码",i."导入时间",i."原始表头",i."文件清单" FROM shop_reports."报表导入" i JOIN server_app."账号" a ON a."编号"=i."账号编号" WHERE ($1::uuid IS NULL OR i."账号编号"=$1) AND EXISTS (SELECT 1 FROM shop_reports."报表日期索引" p WHERE p."导入编号"=i."编号") ORDER BY i."导入时间" DESC LIMIT 300',
                 [owner]
               )
             ).rows
@@ -292,18 +292,9 @@ export function createApp({
           ).rows[0]
           if (!record) fail('REPORT_NOT_FOUND', 404)
           const page = Math.max(0, Math.min(100000, Number(url.searchParams.get('page')) || 0))
-          return ok({
-            headers: record.headers,
-            columnKeys: buildReportSchemaDefinition(record.report_type, record.headers).columns.map(
-              (column) => column.columnKey
-            ),
-            rows: (
-              await pool.query(
-                'SELECT "指标数据" FROM shop_reports."报表明细" WHERE "导入编号"=$1 ORDER BY "行号" LIMIT 50 OFFSET $2',
-                [preview[1], page * 50]
-              )
-            ).rows.map((row) => row.row_data)
-          })
+          return ok(
+            await readBusinessPreview(pool, record.report_type, record.headers, preview[1], page)
+          )
         }
         const download = /^\/api\/admin\/reports\/([^/]+)\/csv$/.exec(route)
         if (download && method === 'GET') {

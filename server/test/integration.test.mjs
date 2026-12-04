@@ -249,11 +249,9 @@ test('server parses CSV, preserves all fields, imports idempotently and checks b
     'ARTIFACT_HASH_MISMATCH'
   )
   const rows = (
-    await pool.query('SELECT "指标数据" FROM shop_reports."报表明细" WHERE "导入编号"=$1', [
-      task.id
-    ])
+    await pool.query('SELECT "消耗" FROM shop_reports."商品报表" WHERE "导入编号"=$1', [task.id])
   ).rows
-  assert.equal(rows[0].row_data['消耗'], '12.30')
+  assert.equal(rows[0]['消耗'], '12.30')
   const preview = await success('/api/admin/reports/' + task.id + '/data', undefined, {
     admin: true
   })
@@ -292,7 +290,7 @@ test('invalid CSV rolls back; zero-row reports overwrite previous data', async (
   assert.equal(
     Number(
       (
-        await pool.query('SELECT count(*) FROM shop_reports."报表明细" WHERE "店铺编号"=$1', [
+        await pool.query('SELECT count(*) FROM shop_reports."商品报表" WHERE "店铺编号"=$1', [
           storeId
         ])
       ).rows[0].count
@@ -300,7 +298,7 @@ test('invalid CSV rolls back; zero-row reports overwrite previous data', async (
     1
   )
   await pool.query(
-    `CREATE FUNCTION shop_reports.reject_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."指标数据"->>'推广ID'='reject' THEN RAISE EXCEPTION 'fixture rejection'; END IF; RETURN NEW; END $$;CREATE TRIGGER fixture_reject BEFORE INSERT ON shop_reports."报表明细" FOR EACH ROW EXECUTE FUNCTION shop_reports.reject_fixture();`
+    `CREATE FUNCTION shop_reports.reject_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."推广ID"='reject' THEN RAISE EXCEPTION 'fixture rejection'; END IF; RETURN NEW; END $$;CREATE TRIGGER fixture_reject BEFORE INSERT ON shop_reports."商品报表" FOR EACH ROW EXECUTE FUNCTION shop_reports.reject_fixture();`
   )
   assert.equal(
     (await send(route, Buffer.from(csv.toString().replace(',100,', ',reject,')), { client: owner }))
@@ -310,7 +308,7 @@ test('invalid CSV rolls back; zero-row reports overwrite previous data', async (
   assert.equal(
     (
       await pool.query(
-        'SELECT count(*)::int AS count FROM shop_reports."报表明细" WHERE "店铺编号"=$1',
+        'SELECT count(*)::int AS count FROM shop_reports."商品报表" WHERE "店铺编号"=$1',
         [storeId]
       )
     ).rows[0].count,
@@ -321,13 +319,13 @@ test('invalid CSV rolls back; zero-row reports overwrite previous data', async (
     0
   )
   await pool.query(
-    'DROP TRIGGER fixture_reject ON shop_reports."报表明细";DROP FUNCTION shop_reports.reject_fixture()'
+    'DROP TRIGGER fixture_reject ON shop_reports."商品报表";DROP FUNCTION shop_reports.reject_fixture()'
   )
   assert.equal((await success(route, csvEmpty, { client: owner })).rowCount, 0)
   assert.equal(
     Number(
       (
-        await pool.query('SELECT count(*) FROM shop_reports."报表明细" WHERE "店铺编号"=$1', [
+        await pool.query('SELECT count(*) FROM shop_reports."商品报表" WHERE "店铺编号"=$1', [
           storeId
         ])
       ).rows[0].count
@@ -402,12 +400,8 @@ test('site cost ratio imports independently, resumes, and supports zero-row over
     0
   )
   assert.equal(
-    (
-      await pool.query(
-        'SELECT 1 FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=\'site_cost_ratio\'',
-        [storeId]
-      )
-    ).rowCount,
+    (await pool.query('SELECT 1 FROM shop_reports."全站费比报表" WHERE "店铺编号"=$1', [storeId]))
+      .rowCount,
     0
   )
   assert.equal(
@@ -476,6 +470,14 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
   )
   assert.equal((await success(route(a), bytes, { client: owner })).rowCount, 3)
   assert.equal((await success(route(a), bytes, { client: owner })).skipped, true)
+  const reportId = a.shops[0].tasks.find((task) => task.reportType === 'product').id
+  const currentReports = () => success('/api/admin/reports', undefined, { admin: true })
+  assert.equal((await currentReports()).filter((row) => row.id === reportId).length, 1)
+  const ownerReports = await success('/api/admin/reports?accountId=' + owner.user.id, undefined, {
+    admin: true
+  })
+  assert.equal(ownerReports.filter((row) => row.id === reportId).length, 1)
+  assert.ok(ownerReports.every((row) => row.account_id === owner.user.id))
   const file = path.join(
     temp,
     'reports',
@@ -495,7 +497,7 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
   await success(route(b, 'content'), replacement, { client: owner })
   const rows = (
     await pool.query(
-      'SELECT "报表日期","指标数据" FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=\'product\' ORDER BY "报表日期"',
+      'SELECT "日期" AS "报表日期","消耗" FROM shop_reports."商品报表" WHERE "店铺编号"=$1 ORDER BY "日期"',
       [storeId]
     )
   ).rows
@@ -503,7 +505,9 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
     rows.map((r) => r.report_date),
     ['2026-01-02', '2026-01-04']
   )
-  assert.equal(rows[0].row_data['消耗'], '8')
+  assert.equal(rows[0]['消耗'], '8')
+  // The original range still owns January 4, so it remains visible exactly once.
+  assert.equal((await currentReports()).filter((row) => row.id === reportId).length, 1)
   await finishBatch(owner, b)
 
   const resumed = await success('/api/client/batches/' + a.id + '/resume', {}, { client: owner })
@@ -518,12 +522,8 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
   const c = await success('/api/client/batches', { ...input, id: randomUUID() }, { client: owner })
   assert.equal((await success(route(c), Buffer.from(header), { client: owner })).rowCount, 0)
   assert.equal(
-    (
-      await pool.query(
-        'SELECT 1 FROM shop_reports."报表明细" WHERE "店铺编号"=$1 AND "报表类型"=\'product\'',
-        [storeId]
-      )
-    ).rowCount,
+    (await pool.query('SELECT 1 FROM shop_reports."商品报表" WHERE "店铺编号"=$1', [storeId]))
+      .rowCount,
     0
   )
   assert.equal(
@@ -534,6 +534,11 @@ test('date ranges validate, persist, import by day and overwrite overlapping par
     ).rowCount,
     3
   )
+  const listed = await currentReports()
+  assert.equal(listed.filter((row) => row.id === reportId).length, 0)
+  const emptyReportId = c.shops[0].tasks.find((task) => task.reportType === 'product').id
+  assert.equal(listed.filter((row) => row.id === emptyReportId).length, 1)
+  assert.equal(new Set(listed.map((row) => row.id)).size, listed.length)
   await finishBatch(owner, c)
 })
 

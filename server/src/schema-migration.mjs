@@ -1,10 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import { databaseTables, databaseColumns, quoteIdentifier as quote } from './database-names.mjs'
 import { buildReportSchemaDefinition } from './report-core/report-data.mjs'
+import { migrateBusinessReports } from './business-reports.mjs'
 
 async function renameLegacyObjects(db) {
   for (const [schema, tables] of Object.entries(databaseTables)) {
-    for (const [previous, current] of Object.entries(tables)) {
+    const legacyTables =
+      schema === 'shop_reports'
+        ? { ...tables, data_rows: '报表明细', report_data: '报表数据' }
+        : tables
+    for (const [previous, current] of Object.entries(legacyTables)) {
       const relations = (
         await db.query(
           'SELECT c.relname,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relname=ANY($2::text[])',
@@ -79,6 +84,7 @@ export async function migrateDatabase(pool) {
     await db.query(await readFile(new URL('./report-schema.sql', import.meta.url), 'utf8'))
     await db.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'))
     await migrateReportKeys(db)
+    await migrateBusinessReports(db)
     await db.query('COMMIT')
   } catch (error) {
     await db.query('ROLLBACK').catch(() => undefined)
