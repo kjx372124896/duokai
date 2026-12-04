@@ -23,6 +23,14 @@ const bytes = await readFile(archive)
 for (const secret of [config.PGPASSWORD, config.ADMIN_PASSWORD, config.INITIAL_CLIENT_PASSWORD])
   if (secret) assert.equal(bytes.includes(Buffer.from(secret)), false)
 const dataRoot = await mkdtemp(path.join(os.tmpdir(), 'shop-package-verify-'))
+// Reproduce the installed client inheriting the old development address cache.
+await writeFile(
+  path.join(dataRoot, 'client-config.json'),
+  JSON.stringify({
+    SERVER_URL: 'http://127.0.0.1:8788',
+    UPDATE_URL: 'http://127.0.0.1:8788/updates/'
+  })
+)
 const portServer = createServer()
 await new Promise((resolve) => portServer.listen(0, '127.0.0.1', resolve))
 const port = portServer.address().port
@@ -109,6 +117,9 @@ try {
     (await evaluate('window.shopApi.getAuthState()')).serverUrl,
     'https://duokai.kejinxi.top'
   )
+  assert.deepEqual(JSON.parse(await readFile(path.join(dataRoot, 'client-config.json'), 'utf8')), {
+    SERVER_URL: 'https://duokai.kejinxi.top'
+  })
   assert.equal(await evaluate(`window.shopApi.listStores().then(()=>false,()=>true)`), true)
   assert.ok((await readFile(path.join(dataRoot, 'shop-multi-open.sqlite'))).length)
   const shot = await send('Page.captureScreenshot', { format: 'png' })
@@ -120,6 +131,7 @@ try {
   console.log(
     'PASS desktop package excludes server code, PostgreSQL driver and all configured credentials'
   )
+  console.log('PASS packaged client replaces legacy loopback endpoints with the production server')
 } finally {
   if (socket?.readyState === WebSocket.OPEN) {
     void send('Browser.close').catch(() => undefined)

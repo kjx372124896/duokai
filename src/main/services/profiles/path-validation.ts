@@ -13,10 +13,18 @@ export function isPathInside(parentPath: string, childPath: string): boolean {
   const child = normalized(childPath)
   if (parent === child) return true
   const relative = path.relative(parent, child)
-  return relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)
+  return (
+    relative !== '' &&
+    relative !== '..' &&
+    !relative.startsWith('..' + path.sep) &&
+    !path.isAbsolute(relative)
+  )
 }
 
-export function assertProfilePathAvailable(candidatePath: string, excludeStoreId?: string): void {
+export function findProfilePathConflict(
+  candidatePath: string,
+  excludeStoreId?: string
+): string | undefined {
   if (!path.isAbsolute(candidatePath)) throw new Error('Profile 目录必须是绝对路径。')
   const candidate = path.resolve(candidatePath)
   const rows = getDatabase()
@@ -25,9 +33,16 @@ export function assertProfilePathAvailable(candidatePath: string, excludeStoreId
   for (const row of rows) {
     const existing = path.resolve(row.profile_path)
     if (isPathInside(existing, candidate) || isPathInside(candidate, existing)) {
-      throw new Error('该目录与店铺「' + row.store_name + '」的 Profile 目录重叠，请选择完全独立的目录。')
+      return row.store_name
     }
   }
+  return undefined
+}
+
+export function assertProfilePathAvailable(candidatePath: string, excludeStoreId?: string): void {
+  const conflict = findProfilePathConflict(candidatePath, excludeStoreId)
+  if (conflict !== undefined)
+    throw new Error('该目录与店铺「' + conflict + '」的 Profile 目录重叠，请选择完全独立的目录。')
 }
 
 export function assertDirectoryEmptyOrMissing(directoryPath: string): boolean {

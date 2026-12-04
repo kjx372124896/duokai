@@ -1,6 +1,6 @@
 {
   "name": "shop-multi-open",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Windows desktop manager for isolated Chrome shop profiles",
   "main": "./out/main/index.js",
   "author": "Shop Multi Open",
@@ -13,6 +13,7 @@
     "db:local": "node ./scripts/local-postgres.mjs start",
     "db:local:stop": "node ./scripts/local-postgres.mjs stop",
     "test:report-engine": "node --test ./scripts/report-engine.test.mjs",
+    "test:config": "node --test ./scripts/desktop-config.test.mjs",
     "test:updates": "node --test ./scripts/update-controller.test.mjs && pnpm --dir server test:updates",
     "test:updates-ui": "pnpm build && node ./scripts/update-ui-verify.mjs",
     "test:reports": "pnpm test:report-engine && pnpm build && pnpm test:server && node ./scripts/client-verify.mjs",

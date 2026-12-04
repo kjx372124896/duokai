@@ -3,10 +3,12 @@ import { existsSync, mkdirSync, readdirSync, rmdirSync } from 'node:fs'
 import path from 'node:path'
 import type { StoreInput, StoreRecord, StoreUpdateInput } from '../../../shared/types'
 import { STORE_PLATFORM } from '../../../shared/constants'
+import { profileFolderName } from '../../../shared/profile-folder'
 import { getDatabase, getSetting, setSetting } from '../../database/database'
 import {
   assertDirectoryEmptyOrMissing,
-  assertProfilePathAvailable
+  assertProfilePathAvailable,
+  findProfilePathConflict
 } from '../profiles/path-validation'
 import { getDefaultProfileRoot, getSettings } from '../settings/settings-service'
 import { currentAccountId } from '../auth/context'
@@ -40,14 +42,16 @@ function toStore(row: StoreRow): StoreRecord {
   }
 }
 
-function safeFolderName(value: string): string {
-  const cleaned = value
-    .trim()
-    // eslint-disable-next-line no-control-regex -- Windows directory names disallow these characters.
-    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
-    .replace(/[. ]+$/g, '')
-    .slice(0, 48)
-  return cleaned || 'shop'
+function defaultProfilePath(storeName: string, id: string): string {
+  const folder = profileFolderName(storeName)
+  const preferred = path.join(getDefaultProfileRoot(), folder)
+  const candidate =
+    existsSync(preferred) || findProfilePathConflict(preferred) !== undefined
+      ? path.join(getDefaultProfileRoot(), folder + '_' + id.slice(0, 8))
+      : preferred
+  assertProfilePathAvailable(candidate)
+  assertDirectoryEmptyOrMissing(candidate)
+  return candidate
 }
 
 export function listStores(): StoreRecord[] {
@@ -81,8 +85,7 @@ export function createStore(input: StoreInput): StoreRecord {
       throw new Error('不能将全局默认根目录本身作为单个店铺的 Profile 目录。')
     }
   } else {
-    const folder = safeFolderName(storeName) + '_' + id.slice(0, 8)
-    profilePath = path.join(getDefaultProfileRoot(), folder)
+    profilePath = defaultProfilePath(storeName, id)
     mkdirSync(getDefaultProfileRoot(), { recursive: true })
   }
 
@@ -215,12 +218,7 @@ export async function synchronizeStores(): Promise<void> {
       db.prepare('UPDATE stores SET owner_id=?,archived=0 WHERE id=?').run(owner, shop.id)
       enqueueStore(shop.id)
     } else {
-      const profile =
-        local?.profile_path ||
-        path.join(
-          getDefaultProfileRoot(),
-          safeFolderName(shop.storeName) + '_' + shop.id.slice(0, 8)
-        )
+      const profile = local?.profile_path || defaultProfilePath(shop.storeName, shop.id)
       db.prepare(
         'INSERT INTO stores(id,store_name,platform,shop_identifier,profile_path,profile_path_mode,start_url,remark,created_at,updated_at,owner_id,archived) VALUES(?,?,?,?,?,?,?,?,?,?,?,0) ON CONFLICT(id) DO UPDATE SET store_name=excluded.store_name,shop_identifier=excluded.shop_identifier,start_url=excluded.start_url,remark=excluded.remark,updated_at=excluded.updated_at,archived=0'
       ).run(

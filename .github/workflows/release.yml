@@ -26,6 +26,7 @@ jobs:
           if ($env:GITHUB_REF_NAME -ne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Tag must match the stable package.json version' }
       - run: pnpm install --frozen-lockfile
       - run: pnpm server:install --frozen-lockfile
+      - run: pnpm test:config
       - run: pnpm test:updates
       - run: pnpm test:report-engine
       - name: Build Windows installer

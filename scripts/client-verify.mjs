@@ -288,16 +288,51 @@ try {
   const owner = (await pool.query('SELECT * FROM server_app."账号" WHERE "用户名"=\'owner\''))
     .rows[0]
   const profileId = owner.bound_device_id
+  const profileRoot = path.join(temporary, '店铺 Profile 根目录')
+  await api('setDefaultProfileRoot', profileRoot)
   const stores = []
   for (const storeName of ['串行验证甲店', '串行验证乙店'])
     stores.push(
       await api('createStore', { storeName, platform: 'qianniu', profilePathMode: 'default' })
     )
+  for (const store of stores) {
+    assert.equal(store.profilePath, path.join(profileRoot, store.storeName))
+    assert.deepEqual(await readdir(store.profilePath), [])
+  }
+  const duplicate = await api('createStore', {
+    storeName: stores[0].storeName,
+    platform: 'qianniu',
+    profilePathMode: 'default'
+  })
+  assert.equal(path.dirname(duplicate.profilePath), profileRoot)
+  assert.notEqual(duplicate.profilePath, stores[0].profilePath)
+  await api('deleteStore', duplicate.id)
+  const occupied = path.join(profileRoot, '已有资料')
+  await mkdir(occupied)
+  await writeFile(path.join(occupied, '保留.txt'), 'existing profile data')
+  for (const [storeName, expectedFolder] of [
+    ['已有资料', null],
+    ['CON', '_CON'],
+    ['../特殊:店铺', '.._特殊_店铺']
+  ]) {
+    const created = await api('createStore', {
+      storeName,
+      platform: 'qianniu',
+      profilePathMode: 'default'
+    })
+    assert.equal(path.dirname(created.profilePath), profileRoot)
+    if (expectedFolder) assert.equal(path.basename(created.profilePath), expectedFolder)
+    else assert.notEqual(created.profilePath, occupied)
+    await api('deleteStore', created.id)
+  }
+  assert.equal(await readFile(path.join(occupied, '保留.txt'), 'utf8'), 'existing profile data')
+  pass('default Profile root creates named shop folders and isolates collisions and reserved names')
   assert.equal(
     (
-      await pool.query('SELECT count(*)::int AS count FROM server_app."店铺" WHERE "账号编号"=$1', [
-        owner.id
-      ])
+      await pool.query(
+        'SELECT count(*)::int AS count FROM server_app."店铺" WHERE "账号编号"=$1 AND NOT "已归档"',
+        [owner.id]
+      )
     ).rows[0].count,
     2
   )

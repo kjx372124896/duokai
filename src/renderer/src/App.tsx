@@ -17,6 +17,7 @@ import UpdatePanel from './UpdatePanel'
 import { useUpdates, updateBadge } from './updates-context'
 import shopLogo from './assets/shop-logo.png'
 import { DEFAULT_START_URL, STORE_PLATFORM, STORE_PLATFORM_LABEL } from '../../shared/constants'
+import { profileFolderName } from '../../shared/profile-folder'
 
 const viewLabels = {
   stores: '店铺管理',
@@ -686,8 +687,8 @@ function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): Re
                 <div className="settings-title">
                   <div className="settings-icon">▣</div>
                   <div>
-                    <h2>Profile 默认存储目录</h2>
-                    <p>新增店铺选择默认目录时，自动在这里创建独立子文件夹。</p>
+                    <h2>Profile 默认根目录</h2>
+                    <p>每个店铺在根目录下创建以店铺名称命名的独立文件夹，例如 F:\店铺名称。</p>
                   </div>
                 </div>
                 <label>默认 Profile 根目录</label>
@@ -815,8 +816,8 @@ function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): Re
                       className={'choice-card ' + (pathMode === 'default' ? 'selected' : '')}
                       onClick={() => setPathMode('default')}
                     >
-                      <strong>使用默认目录</strong>
-                      <span>自动创建独立子目录</span>
+                      <strong>使用默认根目录</strong>
+                      <span>按店铺名称创建独立文件夹</span>
                     </button>
                     <button
                       type="button"
@@ -831,10 +832,14 @@ function App({ user, onLogout }: { user: ClientUser; onLogout: () => void }): Re
               ) : null}
               {!editing && pathMode === 'default' ? (
                 <div className="form-field full-width">
-                  <label>将创建在</label>
+                  <label>预计 Profile 目录</label>
                   <div className="readonly-path">
-                    {settings.defaultProfileRoot || '正在读取默认目录...'}
-                    <span>自动生成店铺专属文件夹</span>
+                    {settings.defaultProfileRoot
+                      ? settings.defaultProfileRoot.replace(/[\\/]+$/, '') +
+                        '\\' +
+                        profileFolderName(storeName || '店铺名称')
+                      : '正在读取默认目录...'}
+                    <span>文件夹已存在或名称冲突时自动加后缀</span>
                   </div>
                 </div>
               ) : null}
